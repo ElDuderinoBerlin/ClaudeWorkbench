@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections;
@@ -248,6 +249,19 @@ public sealed class SolutionContextService
         ThreadHelper.ThrowIfNotOnUIThread();
         var path = TryGetActiveDocumentPath();
         return string.IsNullOrWhiteSpace(path) ? null : Path.GetDirectoryName(path);
+    }
+
+    internal async Task<bool> HasUnsavedChangesAsync(string path)
+    {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        var dte = Package.GetGlobalService(typeof(DTE)) as DTE;
+        if (dte?.Documents is null) return true;
+        foreach (Document document in dte.Documents)
+        {
+            if (string.Equals(document.FullName, path, StringComparison.OrdinalIgnoreCase)) return !document.Saved;
+        }
+
+        return false;
     }
 
     private string? TryGetActiveDocumentPath()

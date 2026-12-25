@@ -13,12 +13,22 @@ namespace ClaudeVsix;
 [InstalledProductRegistration("Claude Workbench for Visual Studio", "Claude Code chat", "0.1.0")]
 [ProvideMenuResource("Menus.ctmenu", 1)]
 [ProvideToolWindow(typeof(ClaudeToolWindow))]
+[ProvideToolWindow(typeof(UI.ClaudeInlineDiffWindow), MultiInstances = true, Transient = true)]
 [Guid("c8f0792b-cfd0-4bdb-a71d-4c4845e186a2")]
 public sealed class ClaudePackage : AsyncPackage
 {
+    private static ClaudePackage? _package;
+
+    internal static UI.ClaudeInlineDiffWindow? CreateDiffWindow(int id)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        return _package?.FindToolWindow(typeof(UI.ClaudeInlineDiffWindow), id, true) as UI.ClaudeInlineDiffWindow;
+    }
+
     protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
     {
         await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+        _package = this;
         var commands = await GetServiceAsync(typeof(IMenuCommandService)) as OleMenuCommandService
             ?? throw new InvalidOperationException("Visual Studio menu service unavailable.");
         var id = new CommandID(new Guid("e38f0972-68b4-4c89-acaf-e02dd1645602"), 0x0100);

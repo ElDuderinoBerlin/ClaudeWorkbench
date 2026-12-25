@@ -26,9 +26,8 @@ internal sealed class WorkerClient : IDisposable
     {
         _settings = settings;
         _notifications = new Progress<JObject>(notify);
-        var folder = Path.GetDirectoryName(typeof(WorkerClient).Assembly.Location)!;
-        var path = Path.Combine(folder, "claude-worker", "ClaudeWorker.exe");
-        var start = new ProcessStartInfo(path, "app-server")
+        var path = ClaudeWorkerProcess.ExecutablePath;
+        var start = new ProcessStartInfo(path, ClaudeWorkerProcess.AppServerMode)
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,

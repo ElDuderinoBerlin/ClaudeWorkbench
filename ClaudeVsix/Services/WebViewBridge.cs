@@ -2,7 +2,9 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
+using ClaudeVsix.UI;
 using Microsoft.VisualStudio.Shell;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -19,6 +21,9 @@ internal sealed class WebViewBridge : IDisposable
     private readonly Func<string, JObject> _ideContext;
     private readonly Func<string, int?, int?, bool> _openFile;
     private readonly WorkerClient _engine;
+    private readonly ClaudeGitService _git = new();
+    private readonly ClaudeDiffArtifactController _diffs;
+    private readonly ClaudeShellTurnDiffs _snapshots;
     private readonly JObject _shared = new()
     {
         ["host_config"] = new JObject { ["id"] = "local", ["display_name"] = "Local", ["kind"] = "local" }
@@ -37,7 +42,14 @@ internal sealed class WebViewBridge : IDisposable
         _post = post;
         _store = store;
         _state = state;
-        _engine = new WorkerClient(post, state);
+        _diffs = new ClaudeDiffArtifactController((patch, directory) =>
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            return ClaudeInlineDiffWindow.Open(patch, (file, reverse) =>
+                _git.ApplyFileReviewAsync(directory, file, reverse, context.HasUnsavedChangesAsync, CancellationToken.None));
+        });
+        _snapshots = new ClaudeShellTurnDiffs(_git, ShowDiffAsync);
+        _engine = new WorkerClient(OnNotification, state);
     }
 
     private string Root
@@ -148,7 +160,7 @@ internal sealed class WebViewBridge : IDisposable
             else
             {
                 var method = (string?)request["method"] ?? "";
-                response["result"] = await _engine.RequestAsync(method, request["params"] as JObject ?? new JObject(), method == "thread/start" ? Root : "");
+                response["result"] = await EngineRequestAsync(method, request["params"] as JObject ?? new JObject());
             }
         }
         catch (Exception ex)
@@ -173,13 +185,46 @@ internal sealed class WebViewBridge : IDisposable
         }
     }
 
+    private async Task<JToken> EngineRequestAsync(string method, JObject args)
+    {
+        ClaudeShellTurnDiffs.Turn? snapshot = null;
+        if (method == "turn/start" && (string?)_state["claude-permission"] == "edit"
+            && (string?)args["sandboxPolicy"]?["type"] != "readOnly"
+            && (string?)args["threadId"] is { Length: > 0 } threadId && (string?)args["cwd"] is { Length: > 0 } cwd)
+        {
+            snapshot = await _snapshots.BeginAsync(threadId, cwd, CancellationToken.None);
+        }
+
+        try
+        {
+            return await _engine.RequestAsync(method, args, method == "thread/start" ? Root : "");
+        }
+        catch
+        {
+            _snapshots.Stop(snapshot);
+            throw;
+        }
+    }
+
+    private void OnNotification(JObject message)
+    {
+        _snapshots.ObserveAsync((string?)message["method"] ?? "", message["params"]).FileAndForget("ClaudeVsix/Snapshot");
+        _post(message);
+    }
+
+    private async Task ShowDiffAsync(string threadId, string root, ClaudeDiffArtifactController.PatchIndex patch)
+    {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        _diffs.Show(threadId, patch, root);
+    }
+
     private Task<JToken> HostRequestAsync(string method, JObject args)
     {
         var key = (string?)args["key"] ?? "";
         switch (method)
         {
             case "git-origins":
-                return Task.FromResult<JToken>(new JObject { ["origins"] = new JArray(), ["homeDir"] = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) });
+                return GetOriginsAsync(args, Root);
             case "active-workspace-roots":
             case "workspace-root-options":
                 var root = Root;
@@ -226,7 +271,7 @@ internal sealed class WebViewBridge : IDisposable
                 var file = (string?)args["path"];
                 return Task.FromResult<JToken>(new JObject { ["success"] = file != null && _openFile(file, (int?)args["line"], (int?)args["column"]) });
             case "send-cli-request-for-host":
-                return _engine.RequestAsync((string?)args["method"] ?? "", args["params"] as JObject ?? new JObject(), Root);
+                return EngineRequestAsync((string?)args["method"] ?? "", args["params"] as JObject ?? new JObject());
             case "refresh-recent-conversations-for-host":
                 return _engine.RequestAsync("thread/list", args, "");
             case "account-info":
@@ -242,5 +287,15 @@ internal sealed class WebViewBridge : IDisposable
         }
     }
 
-    public void Dispose() => _engine.Dispose();
+    private async Task<JToken> GetOriginsAsync(JObject args, string directory)
+    {
+        return await _git.GetOriginsAsync(args, directory, CancellationToken.None);
+    }
+
+    public void Dispose()
+    {
+        _engine.Dispose();
+        _snapshots.Dispose();
+        _diffs.Dispose();
+    }
 }
