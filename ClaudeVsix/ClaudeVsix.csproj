@@ -1,0 +1,77 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>ClaudeWorkbench</AssemblyName>
+    <TargetVsixContainer>$(MSBuildProjectDirectory)\bin\$(Configuration)\ClaudeWorkbench.vsix</TargetVsixContainer>
+    <TargetVsixContainerName>ClaudeWorkbench.vsix</TargetVsixContainerName>
+    <Version>0.1.0</Version>
+    <TargetFramework>net472</TargetFramework>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\$(Configuration)\$(TargetFramework)\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\$(TargetFramework)\</IntermediateOutputPath>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
+    <IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
+    <CopyBuildOutputToOutputDirectory>true</CopyBuildOutputToOutputDirectory>
+    <CreatePkgDefAssemblyToProcess>$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)\$(AssemblyName).dll</CreatePkgDefAssemblyToProcess>
+    <GeneratePkgDefFile>true</GeneratePkgDefFile>
+    <UseCodebase>true</UseCodebase>
+    <DeployExtension Condition="'$(Configuration)' == 'Debug' and '$(BuildingInsideVisualStudio)' == 'true'">true</DeployExtension>
+    <DeployExtension Condition="'$(DeployExtension)' == ''">false</DeployExtension>
+    <NoWarn>VSSDK006;VSSDK008</NoWarn>
+    <StartAction>Program</StartAction>
+    <StartProgram>$(DevEnvDir)devenv.exe</StartProgram>
+    <StartArguments>/rootsuffix Exp /log</StartArguments>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="17.14.2120" PrivateAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4078.44" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="MessagePack" Version="3.1.9" PrivateAssets="all" ExcludeAssets="runtime" />
+    <Reference Include="System.Design" />
+    <VSCTCompile Include="Commands.vsct">
+      <ResourceName>Menus.ctmenu</ResourceName>
+    </VSCTCompile>
+    <Content Include="UI\Webview\**\*" CopyToOutputDirectory="PreserveNewest" IncludeInVSIX="true" />
+    <Content Include="Resources\MarketplaceIcon.png" IncludeInVSIX="true" />
+    <Content Include="..\LICENSE" Link="LICENSE" IncludeInVSIX="true" />
+    <Content Include="..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" IncludeInVSIX="true" />
+    <None Include="source.extension.vsixmanifest" SubType="Designer" />
+  </ItemGroup>
+
+  <Target Name="PublishClaudeWorker" BeforeTargets="GetVsixSourceItems">
+    <PropertyGroup>
+      <WorkerOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)claude-worker</WorkerOutput>
+    </PropertyGroup>
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\ClaudeWorker\ClaudeWorker.csproj&quot; -c $(Configuration) -o &quot;$(WorkerOutput)&quot; -p:RestoreLockedMode=true -p:NuGetAudit=false" />
+    <ItemGroup>
+      <VSIXSourceItem Include="$(WorkerOutput)\ClaudeWorker.exe" TargetPath="claude-worker\ClaudeWorker.exe" />
+      <VSIXSourceItem Include="$(WorkerOutput)\DOTNET-LICENSE.txt" TargetPath="claude-worker\DOTNET-LICENSE.txt" />
+      <VSIXSourceItem Include="$(WorkerOutput)\DOTNET-THIRD-PARTY-NOTICES.txt" TargetPath="claude-worker\DOTNET-THIRD-PARTY-NOTICES.txt" />
+    </ItemGroup>
+    <Copy SourceFiles="$(WorkerOutput)\ClaudeWorker.exe" DestinationFolder="$(OutputPath)claude-worker" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="BuildVsixArtifacts" AfterTargets="Build" Condition="'$(MSBuildRuntimeType)' != 'Core'">
+    <CallTarget Targets="GeneratePkgDef;CopyVsixManifestFile;CreateVsixContainer" />
+  </Target>
+
+  <Target Name="DeployToExperimentalInstance" AfterTargets="BuildVsixArtifacts"
+          Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(Configuration)' == 'Debug'">
+    <CallTarget Targets="DeployVsixExtensionFiles" />
+  </Target>
+
+  <Target Name="IncludeMenusInVsix" BeforeTargets="GetVsixSourceItems" DependsOnTargets="VSCTCompile">
+    <ItemGroup>
+      <VSIXSourceItem Include="$(IntermediateOutputPath)Commands.cto" TargetPath="Menus.ctmenu" />
+      <VSIXSourceItem Include="$(OutputPath)Newtonsoft.Json.dll" TargetPath="Newtonsoft.Json.dll" />
+    </ItemGroup>
+  </Target>
+
+  <Import Project="$(PkgMicrosoft_VSSDK_BuildTools)\tools\vssdk\Microsoft.VsSDK.targets"
+          Condition="'$(PkgMicrosoft_VSSDK_BuildTools)' != '' and Exists('$(PkgMicrosoft_VSSDK_BuildTools)\tools\vssdk\Microsoft.VsSDK.targets')" />
+</Project>

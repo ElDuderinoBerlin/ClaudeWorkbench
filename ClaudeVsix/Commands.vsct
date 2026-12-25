@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable">
+  <Extern href="stdidcmd.h" />
+  <Extern href="vsshlids.h" />
+  <Commands package="guidClaudePackage">
+    <Groups>
+      <Group guid="guidClaudeCommands" id="ViewGroup" priority="0x0601">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_VIEW" />
+      </Group>
+    </Groups>
+    <Buttons>
+      <Button guid="guidClaudeCommands" id="ShowClaude" priority="0x0100" type="Button">
+        <Parent guid="guidClaudeCommands" id="ViewGroup" />
+        <Icon guid="guidClaudeImages" id="Brain" />
+        <Strings>
+          <ButtonText>Claude Workbench</ButtonText>
+          <CommandName>View.ClaudeWorkbench</CommandName>
+          <LocCanonicalName>View.ClaudeWorkbench</LocCanonicalName>
+        </Strings>
+      </Button>
+    </Buttons>
+    <Bitmaps>
+      <Bitmap guid="guidClaudeImages" href="Resources\Images.png" usedList="Brain" />
+    </Bitmaps>
+  </Commands>
+  <Symbols>
+    <GuidSymbol name="guidClaudePackage" value="{c8f0792b-cfd0-4bdb-a71d-4c4845e186a2}" />
+    <GuidSymbol name="guidClaudeCommands" value="{e38f0972-68b4-4c89-acaf-e02dd1645602}">
+      <IDSymbol name="ViewGroup" value="0x1020" />
+      <IDSymbol name="ShowClaude" value="0x0100" />
+    </GuidSymbol>
+    <GuidSymbol name="guidClaudeImages" value="{16c5d175-b5d8-458b-984e-b0906bc66652}">
+      <IDSymbol name="Brain" value="1" />
+    </GuidSymbol>
+  </Symbols>
+</CommandTable>

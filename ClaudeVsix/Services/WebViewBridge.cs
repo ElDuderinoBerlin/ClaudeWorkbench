@@ -1,0 +1,229 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.VisualStudio.Shell;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace ClaudeVsix.Services;
+
+internal sealed class WebViewBridge : IDisposable
+{
+    private const string RpcPrefix = "vscode://codex/";
+    private readonly Action<JObject> _post;
+    private readonly WebViewStateStore _store;
+    private readonly JObject _state;
+    private readonly Func<string> _workspace;
+    private readonly Func<string, JObject> _ideContext;
+    private readonly Func<string, int?, int?, bool> _openFile;
+    private readonly WorkerClient _engine;
+    private readonly JObject _shared = new()
+    {
+        ["host_config"] = new JObject { ["id"] = "local", ["display_name"] = "Local", ["kind"] = "local" }
+    };
+
+    public WebViewBridge(Action<JObject> post, WebViewStateStore store, JObject state)
+    {
+        var context = new SolutionContextService();
+        _workspace = () => context.TryGetBestWorkspaceDirectory() ?? "";
+        _ideContext = context.BuildWebViewContext;
+        _openFile = context.OpenFileInVisualStudio;
+        _post = post;
+        _store = store;
+        _state = state;
+        _engine = new WorkerClient(post, state);
+    }
+
+    private string Root
+    {
+        get
+        {
+            var configured = (string?)_state["claude-directory"];
+            if (Directory.Exists(configured)) return configured!;
+            return _workspace();
+        }
+    }
+
+    public Task HandleAsync(JObject message)
+    {
+        var type = (string?)message["type"] ?? "";
+        if (type is "fetch" or "mcp-request" or "thread-prewarm-start")
+        {
+            return HandleRequestAsync(message, type == "fetch");
+        }
+        return HandleEventAsync(message, type);
+    }
+
+    private async Task HandleEventAsync(JObject message, string type)
+    {
+        var key = (string?)message["key"] ?? "";
+        switch (type)
+        {
+            case "webview-ready":
+            case "ready":
+                _post(VisualStudioTheme.Capture().ToMessage());
+                break;
+            case "persisted-atom-sync-request":
+                _post(new JObject { ["type"] = "persisted-atom-sync", ["state"] = new JObject(_state.Properties().Where(p => !p.Name.StartsWith("claude-", StringComparison.Ordinal))) });
+                break;
+            case "persisted-atom-update":
+                var value = (bool?)message["deleted"] == true ? null : message["value"];
+                await SaveAsync(key, value);
+                _post(new JObject { ["type"] = "persisted-atom-updated", ["key"] = key, ["value"] = value, ["deleted"] = value == null });
+                break;
+            case "shared-object-set":
+                _shared[key] = message["value"];
+                break;
+            case "shared-object-subscribe":
+                if (_shared[key] != null)
+                    _post(new JObject { ["type"] = "shared-object-updated", ["key"] = key, ["value"] = _shared[key] });
+                break;
+            case "show-settings":
+            case "navigate-in-new-editor-tab":
+            case "navigate-to-route":
+                _post(new JObject { ["type"] = "navigate-to-route", ["path"] = message["path"] ?? (type == "show-settings" ? "/settings" : "/"), ["state"] = message["state"] });
+                break;
+            case "claude-settings-request":
+                _post(new JObject { ["type"] = "claude-settings-state", ["settings"] = new JObject(_state.Properties()
+                    .Where(p => p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-threads")) });
+                break;
+            case "claude-settings-set":
+                if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "language" or "claude-context")
+                {
+                    await SaveAsync(key, message["value"]);
+                    _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("config") });
+                }
+                break;
+            case "recent-history-request":
+                _post(new JObject { ["type"] = "recent-history-response", ["requestId"] = message["requestId"], ["items"] = await _engine.RequestAsync("history/list", new JObject()), ["hasMore"] = false });
+                break;
+            default:
+                if (type.EndsWith("-settings-request", StringComparison.Ordinal) || type.EndsWith("-settings-set", StringComparison.Ordinal))
+                {
+                    key = type.Substring(0, type.LastIndexOf('-'));
+                    if (type.EndsWith("-set", StringComparison.Ordinal)) await SaveAsync(key, message["enabled"]);
+                    var enabled = (bool?)_state[key] ?? (key == "tooltip-settings" || key == "follow-up-suggestions-settings");
+                    _post(new JObject { ["type"] = key + "-state", ["enabled"] = enabled });
+                }
+                break;
+        }
+    }
+
+    private Task SaveAsync(string key, JToken? value)
+    {
+        if (string.IsNullOrEmpty(key)) return Task.CompletedTask;
+        if (value == null) _state.Remove(key);
+        else _state[key] = value.DeepClone();
+        return _store.SetAsync(key, value);
+    }
+
+    private async Task HandleRequestAsync(JObject message, bool fetch)
+    {
+        var request = message["request"] as JObject ?? new JObject();
+        var response = new JObject { ["id"] = request["id"] };
+        try
+        {
+            if (fetch)
+            {
+                var url = (string?)message["url"] ?? "";
+                if (!url.StartsWith(RpcPrefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Nur lokale Anfragen sind verfügbar.");
+                var body = (string?)message["body"];
+                var parameters = string.IsNullOrWhiteSpace(body) ? new JObject() : JObject.Parse(body!);
+                response["result"] = await HostRequestAsync(url.Substring(RpcPrefix.Length).TrimEnd('/'), parameters);
+            }
+            else
+            {
+                var method = (string?)request["method"] ?? "";
+                response["result"] = await _engine.RequestAsync(method, request["params"] as JObject ?? new JObject(), method == "thread/start" ? Root : "");
+            }
+        }
+        catch (Exception ex)
+        {
+            response["error"] = ex.Message;
+        }
+
+        if (fetch)
+        {
+            var error = response["error"] != null;
+            _post(new JObject
+            {
+                ["type"] = "fetch-response", ["requestId"] = message["requestId"],
+                ["responseType"] = error ? "error" : "success", ["status"] = error ? 500 : 200,
+                ["headers"] = new JObject { ["content-type"] = "application/json" },
+                ["bodyJsonString"] = (response["result"] ?? response).ToString(Formatting.None)
+            });
+        }
+        else
+        {
+            _post(new JObject { ["type"] = "mcp-response", ["hostId"] = "local", ["message"] = response, ["response"] = response.DeepClone() });
+        }
+    }
+
+    private Task<JToken> HostRequestAsync(string method, JObject args)
+    {
+        var key = (string?)args["key"] ?? "";
+        switch (method)
+        {
+            case "git-origins":
+                return Task.FromResult<JToken>(new JObject { ["origins"] = new JArray(), ["homeDir"] = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) });
+            case "active-workspace-roots":
+            case "workspace-root-options":
+                var root = Root;
+                return Task.FromResult<JToken>(new JObject { ["roots"] = root.Length > 0 ? new JArray(root) : new JArray(),
+                    ["labels"] = new JObject { [root] = Path.GetFileName(root) } });
+            case "extension-info":
+                return Task.FromResult<JToken>(new JObject { ["appName"] = "Claude", ["displayName"] = "Claude Workbench", ["name"] = "Claude",
+                    ["version"] = "0.1.0", ["extensionVersion"] = "0.1.0", ["host"] = "visual-studio-2026" });
+            case "codex-home":
+                var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+                return Task.FromResult<JToken>(new JObject { ["path"] = home, ["codexHome"] = home });
+            case "home-directory":
+                var user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                return Task.FromResult<JToken>(new JObject { ["path"] = user, ["homeDirectory"] = user });
+            case "os-info":
+                return Task.FromResult<JToken>(new JObject { ["platform"] = "win32", ["arch"] = "x64", ["homedir"] = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ["tmpdir"] = Path.GetTempPath() });
+            case "locale-info":
+                return Task.FromResult<JToken>(new JObject { ["ideLocale"] = (string?)_state["language"] ?? CultureInfo.CurrentUICulture.Name, ["systemLocale"] = CultureInfo.CurrentUICulture.Name });
+            case "get-settings":
+            case "get-configuration":
+                return Task.FromResult<JToken>(new JObject { ["config"] = new JObject(), ["values"] = new JObject() });
+            case "get-setting":
+            case "get-global-state":
+                if (key == "viewed2025-09-15-nux" || key == "viewed2025-09-15-apikey-auth-nux") return Task.FromResult<JToken>(new JObject { ["value"] = true });
+                return Task.FromResult<JToken>(new JObject { ["value"] = _state[key] });
+            case "set-setting":
+            case "set-global-state":
+                SaveAsync(key, args["value"]).FileAndForget("ClaudeVsix/State");
+                return Task.FromResult<JToken>(new JObject { ["ok"] = true });
+            case "list-pinned-threads":
+                return Task.FromResult<JToken>(new JObject { ["threadIds"] = _state["pinnedThreadIds"] ?? new JArray() });
+            case "set-pinned-threads-order":
+                SaveAsync("pinnedThreadIds", args["threadIds"]).FileAndForget("ClaudeVsix/Pin");
+                return Task.FromResult<JToken>(new JObject { ["threadIds"] = args["threadIds"] });
+            case "ide-context":
+                if ((bool?)_state["claude-context"] == false) return Task.FromResult<JToken>(new JObject { ["ideContext"] = new JObject() });
+                return Task.FromResult<JToken>(_ideContext(Root));
+            case "open-file":
+                var file = (string?)args["path"];
+                return Task.FromResult<JToken>(new JObject { ["success"] = file != null && _openFile(file, (int?)args["line"], (int?)args["column"]) });
+            case "send-cli-request-for-host":
+                return _engine.RequestAsync((string?)args["method"] ?? "", args["params"] as JObject ?? new JObject(), Root);
+            case "refresh-recent-conversations-for-host":
+                return _engine.RequestAsync("thread/list", args, "");
+            case "account-info":
+                return _engine.RequestAsync("account/read", args, "");
+            case "read-config-for-host":
+                return _engine.RequestAsync("config/read", args, "");
+            case "get-config-requirements-for-host":
+                return Task.FromResult<JToken>(new JObject { ["requirements"] = null });
+            case "list-mcp-server-status":
+                return Task.FromResult<JToken>(new JObject { ["data"] = new JArray() });
+            default:
+                return Task.FromResult<JToken>(new JObject());
+        }
+    }
+
+    public void Dispose() => _engine.Dispose();
+}

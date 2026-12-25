@@ -1,0 +1,59 @@
+using System;
+using System.ComponentModel.Design;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.VisualStudio;
+using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Shell.Interop;
+
+namespace ClaudeVsix;
+
+[PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
+[InstalledProductRegistration("Claude Workbench for Visual Studio", "Claude Code chat", "0.1.0")]
+[ProvideMenuResource("Menus.ctmenu", 1)]
+[ProvideToolWindow(typeof(ClaudeToolWindow))]
+[Guid("c8f0792b-cfd0-4bdb-a71d-4c4845e186a2")]
+public sealed class ClaudePackage : AsyncPackage
+{
+    protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
+    {
+        await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+        var commands = await GetServiceAsync(typeof(IMenuCommandService)) as OleMenuCommandService
+            ?? throw new InvalidOperationException("Visual Studio menu service unavailable.");
+        var id = new CommandID(new Guid("e38f0972-68b4-4c89-acaf-e02dd1645602"), 0x0100);
+        commands.AddCommand(new MenuCommand((_, _) =>
+            JoinableTaskFactory.RunAsync(ShowWindowAsync).FileAndForget("ClaudeVsix/ShowWindow"), id));
+    }
+
+    private async Task ShowWindowAsync()
+    {
+        var window = await FindToolWindowAsync(typeof(ClaudeToolWindow), 0, true, DisposalToken);
+        await JoinableTaskFactory.SwitchToMainThreadAsync(DisposalToken);
+        if (window?.Frame is IVsWindowFrame frame)
+        {
+            ErrorHandler.ThrowOnFailure(frame.Show());
+        }
+    }
+}
+
+[Guid("caedc6ee-d411-4b1b-afd9-500da3ec4651")]
+public sealed class ClaudeToolWindow : ToolWindowPane
+{
+    public ClaudeToolWindow() : base(null)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Caption = "Claude Workbench";
+        Content = new ChatControl();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && Content is ChatControl chat)
+        {
+            chat.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}
