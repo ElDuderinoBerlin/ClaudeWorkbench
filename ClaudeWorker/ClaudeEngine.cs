@@ -1,0 +1,275 @@
+using Newtonsoft.Json.Linq;
+
+namespace ClaudeWorker;
+
+internal sealed class ClaudeEngine
+{
+    private readonly Action<JObject> _post;
+    private readonly JObject _state;
+    private readonly object _sync = new();
+    private readonly string _historyPath;
+    private readonly Dictionary<string, Task> _running = new();
+    private readonly JObject _threads;
+    private readonly Dictionary<string, CancellationTokenSource> _active = new();
+
+    public ClaudeEngine(Action<JObject> post)
+    {
+        _post = post;
+        _state = new JObject();
+        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix");
+        Directory.CreateDirectory(directory);
+        _historyPath = Path.Combine(directory, "threads.json");
+        _threads = File.Exists(_historyPath) ? JObject.Parse(File.ReadAllText(_historyPath)) : new JObject();
+    }
+
+    private static string Id() => Guid.NewGuid().ToString("D");
+    private static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    private string Model => (string?)_state["claude-model"] ?? "sonnet";
+    private string Effort => (string?)_state["claude-effort"] ?? "medium";
+    private string Permission => (string?)_state["claude-permission"] ?? "read";
+    private string Sandbox => Permission == "edit" ? "workspace-write" : "read-only";
+
+    private JObject Config() => new()
+    {
+        ["model"] = Model, ["model_provider"] = "anthropic",
+        ["model_reasoning_effort"] = Effort, ["approval_policy"] = "on-request", ["sandbox_mode"] = Sandbox
+    };
+
+    private JObject Options() => new()
+    {
+        ["model"] = Model, ["modelProvider"] = "anthropic", ["reasoningEffort"] = Effort,
+        ["approvalPolicy"] = "on-request", ["sandbox"] = new JObject { ["type"] = Permission == "edit" ? "workspaceWrite" : "readOnly" }
+    };
+
+    private JObject Models()
+    {
+        var models = new JArray();
+        foreach (var model in new[] { "sonnet", "opus", "haiku" })
+        {
+            var name = char.ToUpperInvariant(model[0]) + model.Substring(1);
+            models.Add(new JObject
+            {
+                ["id"] = model, ["model"] = model, ["displayName"] = "Claude " + name,
+                ["description"] = "Claude " + name, ["hidden"] = false, ["isDefault"] = model == Model,
+                ["inputModalities"] = new JArray("text"), ["defaultReasoningEffort"] = Effort,
+                ["supportedReasoningEfforts"] = new JArray(new[] { "low", "medium", "high" }.Select(level =>
+                    new JObject { ["reasoningEffort"] = level, ["description"] = level }))
+            });
+        }
+        return new JObject { ["data"] = models, ["nextCursor"] = null };
+    }
+
+    private JObject Thread(string id) => _threads[id] as JObject ?? throw new InvalidOperationException("Claude-Sitzung nicht gefunden.");
+
+    private IEnumerable<JObject> Threads() => _threads.Properties().Select(item => (JObject)item.Value)
+        .OrderByDescending(item => (long?)item["updatedAt"]);
+
+    public JArray History() => new(Threads().Select(item => new JObject
+    {
+        ["id"] = item["id"], ["threadId"] = item["id"], ["title"] = item["name"] ?? item["preview"],
+        ["preview"] = item["preview"], ["cwd"] = item["cwd"], ["workspaceName"] = Path.GetFileName((string?)item["cwd"]),
+        ["updatedAt"] = item["updatedAt"]
+    }));
+
+    public JToken Request(string method, JObject args, string root, JObject settings)
+    {
+        lock (_sync)
+        {
+            _state.RemoveAll();
+            _state.Merge(settings);
+            return Handle(method, args, root);
+        }
+    }
+
+    private JToken Handle(string method, JObject args, string root)
+    {
+        var id = (string?)args["threadId"] ?? "";
+        switch (method)
+        {
+            case "history/list":
+                return History();
+            case "initialize":
+                return new JObject { ["protocolVersion"] = "1.0", ["serverCapabilities"] = new JObject(), ["userCapabilities"] = new JObject() };
+            case "account/read":
+                return new JObject { ["account"] = new JObject { ["type"] = "apiKey" }, ["requiresOpenaiAuth"] = false };
+            case "config/read":
+                return new JObject { ["config"] = Config(), ["origins"] = new JObject(), ["layers"] = new JArray() };
+            case "configRequirements/read":
+                return new JObject { ["requirements"] = null };
+            case "model/list":
+                return Models();
+            case "thread/list":
+                return new JObject { ["data"] = new JArray(Threads().Select(thread => Summary(thread))), ["nextCursor"] = null };
+            case "thread/loaded/list":
+                return new JObject { ["data"] = new JArray(_active.Keys), ["nextCursor"] = null };
+            case "thread/start":
+                if (!Directory.Exists(root)) throw new InvalidOperationException("Öffne eine Lösung, ein Projekt oder eine Datei.");
+                var thread = new JObject
+                {
+                    ["id"] = Id(), ["preview"] = "", ["cwd"] = root, ["createdAt"] = Now(), ["updatedAt"] = Now(),
+                    ["status"] = new JObject { ["type"] = "idle" }, ["modelProvider"] = "anthropic", ["source"] = "vscode",
+                    ["cliVersion"] = "0.1.0", ["turns"] = new JArray(), ["ephemeral"] = false
+                };
+                _threads[(string)thread["id"]!] = thread;
+                var start = Options();
+                start["thread"] = thread.DeepClone();
+                Notify("thread/started", new JObject { ["thread"] = thread });
+                return start;
+            case "thread/read":
+            case "thread/resume":
+                var read = Options();
+                read["thread"] = Thread(id).DeepClone();
+                return read;
+            case "thread/name/set":
+                Thread(id)["updatedAt"] = Now();
+                Thread(id)["name"] = args["name"];
+                Save();
+                return new JObject();
+            case "turn/start":
+                return StartTurn(Thread(id), args);
+            case "turn/interrupt":
+                if (_active.TryGetValue(id, out var source)) source.Cancel();
+                return new JObject();
+            case "hooks/list":
+            case "skills/list":
+            case "mcpServerStatus/list":
+            case "plugin/list":
+            case "thread/turns/list":
+            case "app/list":
+            case "collaborationMode/list":
+            case "experimentalFeature/list":
+                return new JObject { ["data"] = new JArray(), ["nextCursor"] = null };
+            default:
+                return new JObject();
+        }
+    }
+
+    private static JObject Summary(JObject thread)
+    {
+        var copy = new JObject(thread.Properties().Where(property => property.Name != "turns"));
+        copy["turns"] = new JArray();
+        return copy;
+    }
+
+    private JObject StartTurn(JObject thread, JObject args)
+    {
+        var id = (string)thread["id"]!;
+        if (_active.ContainsKey(id)) throw new InvalidOperationException("Diese Sitzung läuft bereits.");
+        var input = args["input"] as JArray ?? new JArray();
+        var prompt = string.Join("\n", input.Select(item => (string?)item["text"]).Where(text => !string.IsNullOrWhiteSpace(text)));
+        if (prompt.Length == 0) throw new InvalidOperationException("Nachricht ist leer.");
+        var turn = new JObject { ["id"] = Id(), ["status"] = "inProgress", ["items"] = new JArray(), ["error"] = null, ["startedAt"] = Now() };
+        var user = new JObject { ["id"] = Id(), ["type"] = "userMessage", ["content"] = input.DeepClone() };
+        ((JArray)turn["items"]!).Add(user);
+        ((JArray)thread["turns"]!).Add(turn);
+        if ((string?)thread["preview"] == "") thread["preview"] = prompt.Substring(0, Math.Min(120, prompt.Length));
+        thread["updatedAt"] = Now();
+        var cancel = new CancellationTokenSource();
+        _active.Add(id, cancel);
+        _running[id] = RunAsync(thread, turn, prompt, args, cancel, (JObject)_state.DeepClone());
+        return new JObject { ["turn"] = turn.DeepClone() };
+    }
+
+    private async Task RunAsync(JObject thread, JObject turn, string prompt, JObject args, CancellationTokenSource cancel, JObject settings)
+    {
+        await Task.Yield();
+        var id = (string)thread["id"]!;
+        var turnId = (string)turn["id"]!;
+        var assistant = new JObject { ["id"] = Id(), ["type"] = "agentMessage", ["text"] = "" };
+        var mode = args["collaborationMode"] as JObject;
+        var model = (string?)args["model"] ?? (string?)mode?["settings"]?["model"] ?? (string?)settings["claude-model"] ?? "sonnet";
+        if (((string?)args["effort"] ?? (string?)mode?["settings"]?["reasoning_effort"]) is { } level)
+            settings["claude-effort"] = level;
+        if ((string?)mode?["mode"] == "plan") settings["claude-permission"] = "plan";
+        var directory = (string)thread["cwd"]!;
+        Guid? session = Guid.TryParse((string?)thread["sessionId"], out var existing) ? existing : null;
+        var writable = (string?)settings["claude-permission"] == "edit" && (string?)args["sandboxPolicy"]?["type"] != "readOnly";
+        Notify("turn/started", new JObject { ["threadId"] = id, ["turn"] = turn });
+        Notify("item/started", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
+        var progress = new TextProgress(text => Notify("item/agentMessage/delta", new JObject
+        {
+            ["threadId"] = id, ["turnId"] = turnId, ["itemId"] = assistant["id"], ["delta"] = text
+        }));
+        try
+        {
+            var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings));
+            lock (_sync)
+            {
+                thread["sessionId"] = reply.Session.ToString("D");
+                assistant["text"] = reply.Text;
+                turn["status"] = "completed";
+            }
+        }
+        catch (Exception) when (cancel.IsCancellationRequested)
+        {
+            lock (_sync) turn["status"] = "interrupted";
+        }
+        catch (Exception ex)
+        {
+            lock (_sync)
+            {
+                turn["status"] = "failed";
+                turn["error"] = new JObject { ["message"] = ex.Message };
+            }
+            assistant["text"] = ex.Message;
+        }
+        finally
+        {
+            lock (_sync)
+            {
+                turn["completedAt"] = Now();
+                turn["durationMs"] = (Now() - (long)turn["startedAt"]!) * 1000;
+                _running.Remove(id);
+                _active.Remove(id);
+                cancel.Dispose();
+                ((JArray)turn["items"]!).Add(assistant);
+                Notify("item/completed", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
+                Notify("turn/completed", new JObject { ["threadId"] = id, ["turn"] = turn });
+                Save();
+            }
+        }
+    }
+
+    private void Save()
+    {
+        var temp = _historyPath + "." + Id() + ".tmp";
+        using var mutex = new Mutex(false, @"Local\ClaudeVsix.Threads");
+        try { mutex.WaitOne(); }
+        catch (AbandonedMutexException) { }
+        try
+        {
+            var stored = File.Exists(_historyPath) ? JObject.Parse(File.ReadAllText(_historyPath)) : new JObject();
+            foreach (var thread in _threads.Properties())
+            {
+                if ((long?)stored[thread.Name]?["updatedAt"] > (long?)thread.Value["updatedAt"]) continue;
+                stored[thread.Name] = thread.Value;
+            }
+            File.WriteAllText(temp, stored.ToString(Newtonsoft.Json.Formatting.None));
+            File.Move(temp, _historyPath, true);
+        }
+        finally
+        {
+            mutex.ReleaseMutex();
+            File.Delete(temp);
+        }
+    }
+
+    private void Notify(string method, JObject args) => _post(new JObject
+    {
+        ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = args
+    });
+
+    private sealed class TextProgress(Action<string> report) : IProgress<string>
+    {
+        public void Report(string text) => report(text);
+    }
+
+    public Task ShutdownAsync()
+    {
+        lock (_sync)
+        {
+            foreach (var source in _active.Values.ToArray()) source.Cancel();
+            return Task.WhenAll(_running.Values);
+        }
+    }
+}
