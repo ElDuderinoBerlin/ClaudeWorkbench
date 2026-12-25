@@ -64,7 +64,7 @@
                 tooltipLabel: 'Tooltips anzeigen',
                 suggestionsLabel: 'Folgevorschläge anzeigen',
                 aiSuggestionsLabel: 'KI für Folgevorschläge verwenden',
-                aiSuggestionsDescription: 'Vorschläge mit dem ausgewählten Codex-Modell erzeugen. Verwendet zusätzliche Modellanfragen.',
+                aiSuggestionsDescription: 'Vorschläge mit dem ausgewählten Claude-Modell erzeugen. Verwendet zusätzliche Modellanfragen.',
                 suggestionsDescription: 'Nach einer abgeschlossenen Antwort einen bearbeitbaren Nachrichtenvorschlag anzeigen.',
                 tooltipDescription: 'Erklärungen anzeigen, wenn der Mauszeiger über einem Bedienelement steht.',
                 label: 'Diagnoseprotokolle aktivieren',
@@ -77,7 +77,7 @@
             tooltipLabel: 'Show tooltips',
             suggestionsLabel: 'Show follow-up suggestions',
             aiSuggestionsLabel: 'Use AI for follow-up suggestions',
-            aiSuggestionsDescription: 'Generate suggestions with the selected Codex model. Uses additional model requests.',
+            aiSuggestionsDescription: 'Generate suggestions with the selected Claude model. Uses additional model requests.',
             suggestionsDescription: 'Suggest an editable next message after a completed response.',
             tooltipDescription: 'Display explanations when hovering over controls.',
             label: 'Enable diagnostic logs',
@@ -279,6 +279,7 @@
         ));
         section.append(heading, group);
         anchor.insertAdjacentElement('afterend', section);
+        window.claudeWorkbenchSettings(group);
         post({ type: 'diagnostic-settings-request' });
         post({ type: 'tooltip-settings-request' });
         post({ type: 'follow-up-suggestions-settings-request' });

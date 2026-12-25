@@ -160,6 +160,7 @@ internal static class WebViewShell
         var historyGuard = File.ReadAllText(historyGuardPath);
         var diagnostics = File.ReadAllText(diagnosticsPath);
         var injection = "<style id=\"codex-vs-viewport\">html,body,#root{max-width:100%;min-width:0;overflow-x:clip!important;}"
+            + ".startup-loader__overlay{display:none!important;}"
             + "#root [role=main]{max-width:100%;min-width:0;overflow-x:hidden;}"
             + "#root .thread-scroll-container{max-width:100%;min-width:0;overflow-x:hidden!important;}"
             + "body[data-vs-file-drop]::after{content:attr(data-vs-file-drop);pointer-events:none;position:fixed;"
@@ -170,7 +171,9 @@ internal static class WebViewShell
             + WebView2TransportAdapter + "\n"
             + "<script>" + shim + "</script>\n"
             + "<script>" + historyGuard + "</script>\n"
-            + "<script>" + diagnostics + "</script>\n";
+            + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "claude-settings.js")) + "</script>\n"
+            + "<script>" + diagnostics + "</script>\n"
+            + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "claude-brand.js")).Replace("__CLAUDE_ASSET_HOST__", AssetHostName) + "</script>\n";
         html = Regex.Replace(
             html,
             "(<script\\b(?=[^>]*\\btype=([\"'])module\\2)[^>]*>)",

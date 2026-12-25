@@ -45,7 +45,7 @@ public sealed class ChatControl : Grid, IDisposable
             Directory.CreateDirectory(shell);
             var state = await _store.GetSnapshotAsync();
             var theme = VisualStudioTheme.Capture();
-            var html = WebViewShell.Build(root, _id, (string?)state["language"] ?? System.Globalization.CultureInfo.CurrentUICulture.Name,
+            var html = WebViewShell.Build(root, _id, (string?)state["language"] is { Length: > 0 } language ? language : System.Globalization.CultureInfo.CurrentUICulture.Name,
                 theme, diagnosticLoggingEnabled: (bool?)state["diagnostic-settings"] == true,
                 tooltipsEnabled: (bool?)state["tooltip-settings"] != false,
                 followUpSuggestionsEnabled: (bool?)state["follow-up-suggestions-settings"] != false,

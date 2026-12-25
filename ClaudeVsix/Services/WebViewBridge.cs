@@ -27,7 +27,11 @@ internal sealed class WebViewBridge : IDisposable
     public WebViewBridge(Action<JObject> post, WebViewStateStore store, JObject state)
     {
         var context = new SolutionContextService();
-        _workspace = () => context.TryGetBestWorkspaceDirectory() ?? "";
+        _workspace = () =>
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            return context.TryGetBestWorkspaceDirectory() ?? "";
+        };
         _ideContext = context.BuildWebViewContext;
         _openFile = context.OpenFileInVisualStudio;
         _post = post;
@@ -41,7 +45,12 @@ internal sealed class WebViewBridge : IDisposable
         get
         {
             var configured = (string?)_state["claude-directory"];
-            if (Directory.Exists(configured)) return configured!;
+            if (!string.IsNullOrWhiteSpace(configured))
+            {
+                if (!Path.IsPathRooted(configured) || !Directory.Exists(configured))
+                    throw new DirectoryNotFoundException("Bitte den Claude-Arbeitsordner prüfen.");
+                return configured!;
+            }
             return _workspace();
         }
     }
@@ -70,6 +79,7 @@ internal sealed class WebViewBridge : IDisposable
                 break;
             case "persisted-atom-update":
                 var value = (bool?)message["deleted"] == true ? null : message["value"];
+                if (key.StartsWith("claude-", StringComparison.Ordinal)) return;
                 await SaveAsync(key, value);
                 _post(new JObject { ["type"] = "persisted-atom-updated", ["key"] = key, ["value"] = value, ["deleted"] = value == null });
                 break;
@@ -87,13 +97,14 @@ internal sealed class WebViewBridge : IDisposable
                 break;
             case "claude-settings-request":
                 _post(new JObject { ["type"] = "claude-settings-state", ["settings"] = new JObject(_state.Properties()
-                    .Where(p => p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-threads")) });
+                    .Where(p => p.Name.StartsWith("claude-", StringComparison.Ordinal) || p.Name == "language")) });
                 break;
             case "claude-settings-set":
-                if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "language" or "claude-context")
+                if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "language" or "claude-context")
                 {
                     await SaveAsync(key, message["value"]);
                     _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("config") });
+                    _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("model/list") });
                 }
                 break;
             case "recent-history-request":
@@ -103,7 +114,8 @@ internal sealed class WebViewBridge : IDisposable
                 if (type.EndsWith("-settings-request", StringComparison.Ordinal) || type.EndsWith("-settings-set", StringComparison.Ordinal))
                 {
                     key = type.Substring(0, type.LastIndexOf('-'));
-                    if (type.EndsWith("-set", StringComparison.Ordinal)) await SaveAsync(key, message["enabled"]);
+                    if (key is not ("diagnostic-settings" or "tooltip-settings" or "follow-up-suggestions-settings" or "ai-follow-up-suggestions-settings")) break;
+                if (type.EndsWith("-set", StringComparison.Ordinal)) await SaveAsync(key, message["enabled"]);
                     var enabled = (bool?)_state[key] ?? (key == "tooltip-settings" || key == "follow-up-suggestions-settings");
                     _post(new JObject { ["type"] = key + "-state", ["enabled"] = enabled });
                 }
@@ -188,14 +200,19 @@ internal sealed class WebViewBridge : IDisposable
                 return Task.FromResult<JToken>(new JObject { ["ideLocale"] = (string?)_state["language"] ?? CultureInfo.CurrentUICulture.Name, ["systemLocale"] = CultureInfo.CurrentUICulture.Name });
             case "get-settings":
             case "get-configuration":
-                return Task.FromResult<JToken>(new JObject { ["config"] = new JObject(), ["values"] = new JObject() });
+                var values = new JObject
+                {
+                    ["localeOverride"] = _state["language"], ["composerEnterBehavior"] = _state["composerEnterBehavior"] ?? "enter",
+                    ["followUpQueueMode"] = "queue", ["includeIdeContext"] = (bool?)_state["claude-context"] != false
+                };
+                return Task.FromResult<JToken>(new JObject { ["config"] = values, ["values"] = values });
             case "get-setting":
             case "get-global-state":
                 if (key == "viewed2025-09-15-nux" || key == "viewed2025-09-15-apikey-auth-nux") return Task.FromResult<JToken>(new JObject { ["value"] = true });
                 return Task.FromResult<JToken>(new JObject { ["value"] = _state[key] });
             case "set-setting":
             case "set-global-state":
-                SaveAsync(key, args["value"]).FileAndForget("ClaudeVsix/State");
+                if (!key.StartsWith("claude-", StringComparison.Ordinal)) SaveAsync(key, args["value"]).FileAndForget("ClaudeVsix/State");
                 return Task.FromResult<JToken>(new JObject { ["ok"] = true });
             case "list-pinned-threads":
                 return Task.FromResult<JToken>(new JObject { ["threadIds"] = _state["pinnedThreadIds"] ?? new JArray() });
