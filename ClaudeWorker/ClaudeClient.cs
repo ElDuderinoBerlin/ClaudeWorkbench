@@ -27,7 +27,7 @@ internal static class ClaudeClient
             ?? throw new FileNotFoundException("Claude Code fehlt. Installiere die CLI und melde dich mit „claude auth login“ an.");
     }
 
-    internal static string BuildArguments(string model, bool allowEdits, Guid? session, JObject settings)
+    internal static string BuildArguments(string model, bool allowEdits, Guid? session, JObject settings, bool suggestion = false)
     {
         if (model is not ("default" or "sonnet" or "opus" or "haiku"))
         {
@@ -37,7 +37,7 @@ internal static class ClaudeClient
         var tools = allowEdits ? "Read,Glob,Grep,Edit,Write" : "Read,Glob,Grep";
         var args = "--print --verbose --output-format stream-json --include-partial-messages"
             + " --restricted --strict-mcp-config --disallowedTools mcp__*"
-            + $" --tools {tools} --allowedTools {tools}";
+            + (suggestion ? " --tools \"\" --no-session-persistence" : $" --tools {tools} --allowedTools {tools}");
         var effort = (string?)settings["claude-effort"];
         if (effort is "low" or "medium" or "high" or "xhigh" or "max") args += " --effort " + effort;
         if (int.TryParse((string?)settings["claude-max-turns"], out var limit) && limit is >= 1 and <= 100) args += " --max-turns " + limit;
@@ -49,14 +49,14 @@ internal static class ClaudeClient
 
     public static async Task<ClaudeReply> SendAsync(
         string directory, string prompt, string model, bool allowEdits, Guid? session,
-        IProgress<string> progress, CancellationToken cancellation, JObject settings)
+        IProgress<string> progress, CancellationToken cancellation, JObject settings, bool suggestion = false)
     {
         cancellation.ThrowIfCancellationRequested();
         var executable = (string?)settings["claude-executable"];
         if (string.IsNullOrWhiteSpace(executable)) executable = FindExecutable();
         if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable) || !string.Equals(Path.GetFileName(executable), "claude.exe", StringComparison.OrdinalIgnoreCase))
             throw new FileNotFoundException("Bitte den vollständigen Pfad zu claude.exe prüfen.");
-        var start = new ProcessStartInfo(executable, BuildArguments(model, allowEdits, session, settings))
+        var start = new ProcessStartInfo(executable, BuildArguments(model, allowEdits, session, settings, suggestion))
         {
             WorkingDirectory = directory,
             UseShellExecute = false,

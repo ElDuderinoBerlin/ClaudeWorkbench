@@ -5,6 +5,7 @@ using ClaudeWorker;
 Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
 if (args is ["app-server"]) return await AppServerProcess.RunAsync();
+if (args is ["follow-up-suggestion"]) return await FollowUpSuggestion.RunAsync();
 
 if (args.Length != 0) return 2;
 

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -21,6 +22,7 @@ internal sealed class WebViewBridge : IDisposable
     private readonly Func<string, JObject> _ideContext;
     private readonly Func<string, int?, int?, bool> _openFile;
     private readonly WorkerClient _engine;
+    private readonly Dictionary<string, CancellationTokenSource> _suggestions = new();
     private readonly ClaudeGitService _git = new();
     private readonly ClaudeDiffArtifactController _diffs;
     private readonly ClaudeShellTurnDiffs _snapshots;
@@ -82,6 +84,9 @@ internal sealed class WebViewBridge : IDisposable
         var key = (string?)message["key"] ?? "";
         switch (type)
         {
+            case "cancel-fetch":
+                if (_suggestions.TryGetValue((string?)message["requestId"] ?? "", out var running)) running.Cancel();
+                break;
             case "webview-ready":
             case "ready":
                 _post(VisualStudioTheme.Capture().ToMessage());
@@ -155,7 +160,10 @@ internal sealed class WebViewBridge : IDisposable
                 if (!url.StartsWith(RpcPrefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Nur lokale Anfragen sind verfügbar.");
                 var body = (string?)message["body"];
                 var parameters = string.IsNullOrWhiteSpace(body) ? new JObject() : JObject.Parse(body!);
-                response["result"] = await HostRequestAsync(url.Substring(RpcPrefix.Length).TrimEnd('/'), parameters);
+                var method = url.Substring(RpcPrefix.Length).TrimEnd('/');
+                response["result"] = method == "generate-follow-up-suggestion"
+                    ? await SuggestAsync((string?)message["requestId"] ?? "", parameters)
+                    : await HostRequestAsync(method, parameters);
             }
             else
             {
@@ -183,6 +191,17 @@ internal sealed class WebViewBridge : IDisposable
         {
             _post(new JObject { ["type"] = "mcp-response", ["hostId"] = "local", ["message"] = response, ["response"] = response.DeepClone() });
         }
+    }
+
+    private async Task<JToken> SuggestAsync(string id, JObject parameters)
+    {
+        if ((bool?)_state["ai-follow-up-suggestions-settings"] != true || (bool?)_state["follow-up-suggestions-settings"] == false)
+            return new JObject { ["suggestion"] = null };
+
+        using var source = new CancellationTokenSource();
+        _suggestions[id] = source;
+        try { return await SuggestionClient.GenerateAsync(Root, parameters, _state, source.Token); }
+        finally { _suggestions.Remove(id); }
     }
 
     private async Task<JToken> EngineRequestAsync(string method, JObject args)
@@ -294,6 +313,7 @@ internal sealed class WebViewBridge : IDisposable
 
     public void Dispose()
     {
+        foreach (var source in _suggestions.Values.ToArray()) source.Cancel();
         _engine.Dispose();
         _snapshots.Dispose();
         _diffs.Dispose();

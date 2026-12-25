@@ -41,3 +41,5 @@ WebView compatibility tests cover the suggestion selection and Tab acceptance.
 
 Run `scripts/Sync-CyberVinciCodexWebview.ps1` to refresh this frozen copy from
 the local CyberVinci source.
+
+Claude Workbench uses the existing composer with the AI suggestion provider guard set to anthropic. The host supplies the Claude branding and settings through claude-brand.js and claude-settings.js.

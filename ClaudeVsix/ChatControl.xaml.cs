@@ -49,7 +49,7 @@ public sealed class ChatControl : Grid, IDisposable
                 theme, diagnosticLoggingEnabled: (bool?)state["diagnostic-settings"] == true,
                 tooltipsEnabled: (bool?)state["tooltip-settings"] != false,
                 followUpSuggestionsEnabled: (bool?)state["follow-up-suggestions-settings"] != false,
-                aiFollowUpSuggestionsEnabled: false);
+                aiFollowUpSuggestionsEnabled: (bool?)state["ai-follow-up-suggestions-settings"] == true);
             var file = _id + ".html";
             File.WriteAllText(Path.Combine(shell, file), html);
             var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: data);
