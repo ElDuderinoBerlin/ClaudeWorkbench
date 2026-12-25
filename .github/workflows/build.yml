@@ -1,0 +1,60 @@
+name: Build and verify Claude Workbench
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+      - name: Build VSIX and self-contained worker
+        shell: pwsh
+        run: |
+          msbuild ClaudeWorkbench.sln /restore /p:Configuration=Release /p:RestoreLockedMode=true /p:DeployExtension=false /v:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify the package, worker and Git snapshots
+        shell: pwsh
+        run: |
+          ./scripts/Test-VsixPackage.ps1
+          ./scripts/Test-Worker.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ClaudeWorkbench
+          path: ClaudeVsix/bin/Release/ClaudeWorkbench.vsix
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-2025-vs2026
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ClaudeWorkbench
+      - name: Publish the verified VSIX for the matching version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [xml]$manifest = Get-Content ClaudeVsix/source.extension.vsixmanifest
+          if ($env:GITHUB_REF_NAME -ne "v$($manifest.PackageManifest.Metadata.Identity.Version)") {
+            throw 'Tag and VSIX version must match.'
+          }
+          gh release create $env:GITHUB_REF_NAME ClaudeWorkbench.vsix --verify-tag --generate-notes
