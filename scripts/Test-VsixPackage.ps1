@@ -1,0 +1,45 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('Debug', 'Release')]
+    [string]$Configuration = 'Release'
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$vsix = Join-Path $root "ClaudeVsix\bin\$Configuration\ClaudeWorkbench.vsix"
+$archive = [IO.Compression.ZipFile]::OpenRead($vsix)
+try {
+    $required = @(
+        'extension.vsixmanifest', 'ClaudeWorkbench.dll', 'ClaudeWorkbench.pkgdef', 'Menus.ctmenu',
+        'Newtonsoft.Json.dll', 'Resources/MarketplaceIcon.png', 'LICENSE', 'THIRD-PARTY-NOTICES.md',
+        'UI/Webview/webview/index.html', 'UI/Webview/claude-brand.js', 'UI/Webview/claude-settings.js',
+        'UI/Webview/ClaudeWorkbench.svg', 'claude-worker/ClaudeWorker.exe', 'claude-worker/DOTNET-LICENSE.txt',
+        'claude-worker/DOTNET-THIRD-PARTY-NOTICES.txt'
+    )
+    foreach ($path in $required) {
+        if (!$archive.GetEntry($path)) { throw "Missing VSIX entry: $path" }
+    }
+    $manifestReader = [IO.StreamReader]::new($archive.GetEntry('extension.vsixmanifest').Open())
+    try { [xml]$manifest = $manifestReader.ReadToEnd() }
+    finally { $manifestReader.Dispose() }
+    if ($manifest.PackageManifest.Metadata.Identity.Id -ne 'ElDuderinoBerlin.ClaudeWorkbench') {
+        throw 'Unexpected VSIX identity'
+    }
+    $pkgReader = [IO.StreamReader]::new($archive.GetEntry('ClaudeWorkbench.pkgdef').Open())
+    try { $registration = $pkgReader.ReadToEnd() }
+    finally { $pkgReader.Dispose() }
+    foreach ($component in 'ClaudeVsix.ClaudeToolWindow','ClaudeVsix.UI.ClaudeInlineDiffWindow','Menus.ctmenu') {
+        if (!$registration.Contains($component)) { throw "Missing registration: $component" }
+    }
+    $webview = Join-Path $root 'ClaudeVsix\UI\Webview\webview'
+    foreach ($file in Get-ChildItem -LiteralPath $webview -File -Recurse) {
+        $path = 'UI/Webview/webview/' + [IO.Path]::GetRelativePath($webview, $file.FullName).Replace('\', '/')
+        if ($archive.GetEntry($path).Length -ne $file.Length) { throw "Missing or truncated webview asset: $path" }
+    }
+    $worker = Join-Path $root "ClaudeVsix\bin\$Configuration\net472\claude-worker\ClaudeWorker.exe"
+    if ($archive.GetEntry('claude-worker/ClaudeWorker.exe').Length -ne (Get-Item $worker).Length) {
+        throw 'The packaged worker differs from the built worker'
+    }
+    Write-Output "VSIX verified: $vsix"
+}
+finally { $archive.Dispose() }
