@@ -1,0 +1,72 @@
+# Claude Workbench für Visual Studio
+
+![Claude Workbench](ClaudeVsix/Resources/MarketplaceIcon.png)
+
+Eigenständiges Add-in für Visual Studio 2022 und 2026 unter Windows x64. Claude Workbench verwendet die Chat-Oberfläche von [Codex Workbench](https://github.com/ElDuderinoBerlin/CodexWorkbench) mit der lokal installierten Claude-Code-CLI. Beide Erweiterungen haben eigene VSIX- und Paket-IDs.
+
+## Installation
+
+1. [Claude Code installieren](https://code.claude.com/docs/en/setup) und mit `claude auth login` anmelden. Die Integration wurde mit Version 2.1.357 getestet.
+2. `ClaudeWorkbench.vsix` installieren und Visual Studio starten.
+3. Eine Lösung, ein Projekt oder eine Datei öffnen. Unter **Ansicht → Claude Workbench** den Chat aufrufen.
+4. Über das Zahnrad unter **Allgemein → Claude Code** die Vorgaben einstellen.
+
+## Architektur
+
+```mermaid
+flowchart LR
+    Host["Visual Studio · VSSDK · .NET Framework 4.7.2"]
+    Browser["WebView2 · Chat und Einstellungen"]
+    Engine["ClaudeWorker.exe · .NET 11 · app-server"]
+    Claude["Claude Code · print · stream-json"]
+    Snapshot["ClaudeWorker.exe · Git-Snapshots"]
+    FollowUp["ClaudeWorker.exe · follow-up-suggestion"]
+    Host <-->|WebView2| Browser
+    Host <-->|JSON-RPC über stdin und stdout| Engine
+    Engine <-->|Standardstreams| Claude
+    Host --> Snapshot
+    Host --> FollowUp
+    FollowUp --> Claude
+```
+
+Der VSIX-Host verwaltet WebView2, den IDE-Kontext und die native Inline-Diff-Ansicht. Er startet den gebündelten, eigenständig ausführbaren .NET-11-Worker. Dieser übersetzt die Chat-Anfragen in Claude-Code-Aufrufe, liefert Textabschnitte als Ereignisse zurück und verwendet für Folgefragen die Claude-Sitzungs-ID. Beim Schließen des Eingangs bricht der Worker aktive Anfragen ab und beendet den CLI-Prozessbaum.
+
+Für Schreibzugriffe startet der Host einen separaten Worker, der den Git-Arbeitsbaum vor und nach der Anfrage mit einem temporären Index und Objektspeicher vergleicht. Der native Vergleich unterstützt Keep, Keep All, Undo und Redo. Optionale KI-Folgevorschläge verwenden einen weiteren isolierten Worker.
+
+## Einstellungen
+
+| Einstellung | Verhalten |
+| --- | --- |
+| Standardmodell | Sonnet, Opus oder Haiku. Das Modell lässt sich auch im Eingabefeld wählen. |
+| Denkaufwand | Niedrig, mittel oder hoch. |
+| Dateizugriff | Nur lesen, planen oder bearbeiten. Standardmäßig ist nur Lesen aktiv. |
+| IDE-Kontext | Aktive Datei, Textauswahl und offene Tabs für den Chat bereitstellen. |
+| Maximale Schritte | CLI-Standard oder 5, 10, 25 beziehungsweise 50 Schritte je Anfrage. |
+| Arbeitsordner | Aktuelle Lösung oder explizit gewähltes Verzeichnis. |
+| Claude Code CLI | Automatische Erkennung oder vollständiger Pfad zu `claude.exe`. |
+| Sprache | Automatisch, Deutsch, Englisch, Spanisch, Französisch oder Portugiesisch. |
+| Visual Studio | Tooltips, Folgevorschläge, optionale KI-Vorschläge und Diagnoseprotokolle. |
+
+Die CLI läuft im eingeschränkten Modus. `Read`, `Glob` und `Grep` stehen für die Analyse bereit. Bei aktivierter Bearbeitung kommen `Edit` und `Write` hinzu. Shell-Befehle und MCP sind deaktiviert. KI-Folgevorschläge sind standardmäßig aus und erzeugen bei Aktivierung zusätzliche Modellanfragen. [Claude Code CLI-Referenz](https://code.claude.com/docs/en/cli-reference)
+
+Claude Workbench speichert Einstellungen und Chatverläufe lokal unter `%LOCALAPPDATA%\ClaudeVsix`. Claude Code verwaltet seine eigenen Sitzungstranskripte. **Ansicht → Claude Runtime Diagnostics** zeigt Worker-Version, PID, CLI-Pfad und den letzten Startfehler.
+
+## Build und Prüfung
+
+Erforderlich sind Visual Studio mit der Workload **Visual Studio-Erweiterungsentwicklung**, das .NET Framework 4.7.2 Targeting Pack, Git, PowerShell 7 und das .NET SDK aus [global.json](global.json).
+
+In der Developer PowerShell für Visual Studio ausführen
+
+```powershell
+msbuild ClaudeWorkbench.sln /restore /p:Configuration=Release /p:RestoreLockedMode=true
+./scripts/Test-VsixPackage.ps1
+./scripts/Test-Worker.ps1
+```
+
+Die VSIX liegt unter `ClaudeVsix\bin\Release\ClaudeWorkbench.vsix`. Mit F5 startet das Debug-Projekt in der experimentellen Visual-Studio-Instanz.
+
+[GitHub Actions](.github/workflows/build.yml) prüft den Build und stellt die VSIX als Artefakt bereit. Ein Tag mit der passenden Manifestversion, etwa `v0.1.0`, löst eine GitHub-Veröffentlichung aus.
+
+## Herkunft
+
+Die Visual-Studio-Integration basiert auf Codex Workbench von Martin Martinsson und dem [Codex Community Connector](https://github.com/rodrigojager/codex-visual-studio-extension) von Rodrigo Jager. Die [MIT-Lizenz](LICENSE), [Hinweise zum WebView-Bundle](ClaudeVsix/UI/Webview/SOURCE.md) und [Drittanbieterhinweise](THIRD-PARTY-NOTICES.md) dokumentieren die jeweiligen Bestandteile.

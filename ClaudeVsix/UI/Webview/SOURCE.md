@@ -39,7 +39,7 @@ module to derive editable follow-up drafts from completed local turns and
 request an optional AI-generated alternative from the host. The
 WebView compatibility tests cover the suggestion selection and Tab acceptance.
 
-Run `scripts/Sync-CyberVinciCodexWebview.ps1` to refresh this frozen copy from
+The original Codex Workbench project uses `scripts/Sync-CyberVinciCodexWebview.ps1` to refresh its copy from
 the local CyberVinci source.
 
 Claude Workbench uses the existing composer with the AI suggestion provider guard set to anthropic. The host supplies the Claude branding and settings through claude-brand.js and claude-settings.js.
