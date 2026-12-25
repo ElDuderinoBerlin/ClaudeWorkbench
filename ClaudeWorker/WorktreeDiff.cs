@@ -106,7 +106,14 @@ internal sealed class WorktreeDiff(string root) : IDisposable
     {
         try
         {
-            if (Directory.Exists(_scratch)) Directory.Delete(_scratch, recursive: true);
+            if (!Directory.Exists(_scratch)) return;
+            foreach (var file in Directory.EnumerateFiles(_scratch, "*", SearchOption.AllDirectories))
+            {
+                var attributes = File.GetAttributes(file);
+                if ((attributes & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+            }
+            Directory.Delete(_scratch, recursive: true);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
