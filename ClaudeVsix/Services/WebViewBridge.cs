@@ -72,6 +72,7 @@ internal sealed class WebViewBridge : IDisposable
     public Task HandleAsync(JObject message)
     {
         var type = (string?)message["type"] ?? "";
+        RuntimeDiagnostics.Write(type, _state);
         if (type is "fetch" or "mcp-request" or "thread-prewarm-start")
         {
             return HandleRequestAsync(message, type == "fetch");
@@ -132,7 +133,7 @@ internal sealed class WebViewBridge : IDisposable
                 {
                     key = type.Substring(0, type.LastIndexOf('-'));
                     if (key is not ("diagnostic-settings" or "tooltip-settings" or "follow-up-suggestions-settings" or "ai-follow-up-suggestions-settings")) break;
-                if (type.EndsWith("-set", StringComparison.Ordinal)) await SaveAsync(key, message["enabled"]);
+                    if (type.EndsWith("-set", StringComparison.Ordinal)) await SaveAsync(key, message["enabled"]);
                     var enabled = (bool?)_state[key] ?? (key == "tooltip-settings" || key == "follow-up-suggestions-settings");
                     _post(new JObject { ["type"] = key + "-state", ["enabled"] = enabled });
                 }
@@ -227,7 +228,14 @@ internal sealed class WebViewBridge : IDisposable
 
     private void OnNotification(JObject message)
     {
-        _snapshots.ObserveAsync((string?)message["method"] ?? "", message["params"]).FileAndForget("ClaudeVsix/Snapshot");
+        var method = (string?)message["method"] ?? "";
+        if (method == "runtime/ready")
+        {
+            RuntimeDiagnostics.SetExecutable((string?)message["params"]?["executable"] ?? "");
+            return;
+        }
+        RuntimeDiagnostics.Write(method, _state);
+        _snapshots.ObserveAsync(method, message["params"]).FileAndForget("ClaudeVsix/Snapshot");
         _post(message);
     }
 

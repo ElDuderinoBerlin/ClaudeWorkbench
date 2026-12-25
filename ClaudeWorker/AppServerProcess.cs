@@ -11,6 +11,12 @@ internal static class AppServerProcess
         var engine = new ClaudeEngine(Post);
         try
         {
+            Post(new JObject { ["jsonrpc"] = "2.0", ["method"] = "runtime/ready",
+                ["params"] = new JObject { ["executable"] = ClaudeClient.FindExecutable() } });
+        }
+        catch (FileNotFoundException) { }
+        try
+        {
             while (await Console.In.ReadLineAsync() is { } line)
             {
                 var response = new JObject { ["jsonrpc"] = "2.0" };

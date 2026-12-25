@@ -74,6 +74,7 @@ public sealed class ChatControl : Grid, IDisposable
         }
         catch (Exception ex)
         {
+            RuntimeDiagnostics.Failed(ex);
             _error.Text = ex.Message;
         }
     }

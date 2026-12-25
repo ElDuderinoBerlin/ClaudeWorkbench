@@ -19,6 +19,7 @@ internal sealed class WorkerClient : IDisposable
     private readonly IProgress<JObject> _notifications;
     private readonly Process _worker;
     private readonly StreamWriter _input;
+    private readonly int _pid;
     private int _nextId;
     private bool _disposed;
 
@@ -34,6 +35,8 @@ internal sealed class WorkerClient : IDisposable
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         _worker = Process.Start(start) ?? throw new InvalidOperationException("Claude Worker konnte nicht starten.");
+        _pid = _worker.Id;
+        RuntimeDiagnostics.Started(_pid);
         _input = new StreamWriter(_worker.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
         _worker.StandardError.ReadToEndAsync().FileAndForget("ClaudeVsix/WorkerErrors");
         ReadAsync().FileAndForget("ClaudeVsix/Worker");
@@ -106,6 +109,8 @@ internal sealed class WorkerClient : IDisposable
                 foreach (var completion in _pending.Values)
                     completion.TrySetException(error ?? new IOException("Claude Worker wurde beendet."));
                 _input.Dispose();
+                RuntimeDiagnostics.Stopped(_pid);
+                if (error != null) RuntimeDiagnostics.Failed(error);
                 _worker.Dispose();
             }
         }

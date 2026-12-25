@@ -37,6 +37,7 @@ $server = Start-Worker 'app-server' $root
 try {
     $server.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"model/list","params":{},"settings":{"claude-model":"haiku"}}')
     $models = Read-Reply $server | ConvertFrom-Json
+    if ($models.method -eq "runtime/ready") { $models = Read-Reply $server | ConvertFrom-Json }
     if ($models.id -ne 1 -or ($models.result.data | Where-Object isDefault).model -ne 'haiku') { throw 'Model list failed' }
     $server.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"config/read","params":{}}')
     $config = Read-Reply $server | ConvertFrom-Json

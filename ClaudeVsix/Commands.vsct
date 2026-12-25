@@ -18,6 +18,14 @@
           <LocCanonicalName>View.ClaudeWorkbench</LocCanonicalName>
         </Strings>
       </Button>
+      <Button guid="guidClaudeCommands" id="RuntimeDiagnostics" priority="0x0101" type="Button">
+        <Parent guid="guidClaudeCommands" id="ViewGroup" />
+        <Strings>
+          <ButtonText>Claude Runtime Diagnostics</ButtonText>
+          <CommandName>View.ClaudeRuntimeDiagnostics</CommandName>
+          <LocCanonicalName>View.ClaudeRuntimeDiagnostics</LocCanonicalName>
+        </Strings>
+      </Button>
     </Buttons>
     <Bitmaps>
       <Bitmap guid="guidClaudeImages" href="Resources\Images.png" usedList="Brain" />
@@ -28,6 +36,7 @@
     <GuidSymbol name="guidClaudeCommands" value="{e38f0972-68b4-4c89-acaf-e02dd1645602}">
       <IDSymbol name="ViewGroup" value="0x1020" />
       <IDSymbol name="ShowClaude" value="0x0100" />
+      <IDSymbol name="RuntimeDiagnostics" value="0x0101" />
     </GuidSymbol>
     <GuidSymbol name="guidClaudeImages" value="{16c5d175-b5d8-458b-984e-b0906bc66652}">
       <IDSymbol name="Brain" value="1" />

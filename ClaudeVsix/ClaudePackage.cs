@@ -33,6 +33,12 @@ public sealed class ClaudePackage : AsyncPackage
             ?? throw new InvalidOperationException("Visual Studio menu service unavailable.");
         var id = new CommandID(new Guid("e38f0972-68b4-4c89-acaf-e02dd1645602"), 0x0100);
         commands.AddCommand(new MenuCommand((_, _) =>
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            VsShellUtilities.ShowMessageBox(this, Services.RuntimeDiagnostics.Describe(), "Claude Runtime Diagnostics",
+                OLEMSGICON.OLEMSGICON_INFO, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
+        }, new CommandID(id.Guid, 0x0101)));
+        commands.AddCommand(new MenuCommand((_, _) =>
             JoinableTaskFactory.RunAsync(ShowWindowAsync).FileAndForget("ClaudeVsix/ShowWindow"), id));
     }
 
