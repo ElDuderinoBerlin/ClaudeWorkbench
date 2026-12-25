@@ -192,7 +192,8 @@ internal sealed class ClaudeEngine
         }));
         try
         {
-            var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings));
+            var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings,
+                onQuota: quota => Notify("runtime/quota", quota)));
             lock (_sync)
             {
                 thread["sessionId"] = reply.Session.ToString("D");

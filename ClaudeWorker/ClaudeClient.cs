@@ -49,7 +49,8 @@ internal static class ClaudeClient
 
     public static async Task<ClaudeReply> SendAsync(
         string directory, string prompt, string model, bool allowEdits, Guid? session,
-        IProgress<string> progress, CancellationToken cancellation, JObject settings, bool suggestion = false)
+        IProgress<string> progress, CancellationToken cancellation, JObject settings, bool suggestion = false,
+        Action<JObject>? onQuota = null)
     {
         cancellation.ThrowIfCancellationRequested();
         var executable = (string?)settings["claude-executable"];
@@ -73,7 +74,7 @@ internal static class ClaudeClient
         try
         {
             var errors = process.StandardError.ReadToEndAsync();
-            var output = ReadEventsAsync(process.StandardOutput, progress);
+            var output = ReadEventsAsync(process.StandardOutput, progress, onQuota);
             var input = Utf8.GetBytes(prompt);
             await process.StandardInput.BaseStream.WriteAsync(input, 0, input.Length, cancellation).ConfigureAwait(false);
             process.StandardInput.Close();
@@ -97,7 +98,7 @@ internal static class ClaudeClient
         }
     }
 
-    internal static async Task<ClaudeReply?> ReadEventsAsync(TextReader output, IProgress<string> progress)
+    internal static async Task<ClaudeReply?> ReadEventsAsync(TextReader output, IProgress<string> progress, Action<JObject>? onQuota)
     {
         ClaudeReply? reply = null;
         while (await output.ReadLineAsync().ConfigureAwait(false) is { } line)
@@ -106,6 +107,13 @@ internal static class ClaudeClient
             var message = JObject.Parse(line);
             switch ((string?)message["type"])
             {
+                case "rate_limit_event":
+                    if (onQuota != null && message["rate_limit_info"] is JObject info)
+                    {
+                        var quota = ClaudeQuota.Parse(info);
+                        if (quota.HasValues) onQuota(quota);
+                    }
+                    break;
                 case "stream_event":
                     var delta = message["event"]?["delta"];
                     if ((string?)delta?["type"] == "text_delta" && (string?)delta?["text"] is { } text)
