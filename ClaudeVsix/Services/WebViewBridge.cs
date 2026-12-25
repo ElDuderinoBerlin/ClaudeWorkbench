@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -15,6 +16,7 @@ namespace ClaudeVsix.Services;
 internal sealed class WebViewBridge : IDisposable
 {
     private const string RpcPrefix = "vscode://codex/";
+    private const string QuotaKey = "claude-quota";
     private readonly Action<JObject> _post;
     private readonly WebViewStateStore _store;
     private readonly JObject _state;
@@ -113,9 +115,15 @@ internal sealed class WebViewBridge : IDisposable
             case "navigate-to-route":
                 _post(new JObject { ["type"] = "navigate-to-route", ["path"] = message["path"] ?? (type == "show-settings" ? "/settings" : "/"), ["state"] = message["state"] });
                 break;
+            case "claude-quota-request":
+                PostQuota();
+                break;
+            case "claude-quota-open":
+                Process.Start(new ProcessStartInfo("https://claude.ai/settings/usage") { UseShellExecute = true });
+                break;
             case "claude-settings-request":
                 _post(new JObject { ["type"] = "claude-settings-state", ["settings"] = new JObject(_state.Properties()
-                    .Where(p => p.Name.StartsWith("claude-", StringComparison.Ordinal) || p.Name == "language")) });
+                    .Where(p => (p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != QuotaKey) || p.Name == "language")) });
                 break;
             case "claude-settings-set":
                 if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "language" or "claude-context")
@@ -235,8 +243,21 @@ internal sealed class WebViewBridge : IDisposable
             return;
         }
         RuntimeDiagnostics.Write(method, _state);
+        if (method == "runtime/quota" && message["params"] is JObject limits)
+        {
+            var quota = _state[QuotaKey] as JObject ?? new JObject();
+            foreach (var window in limits.Properties()) quota[window.Name] = window.Value;
+            SaveAsync(QuotaKey, quota).FileAndForget("ClaudeVsix/Quota");
+            PostQuota();
+            return;
+        }
         _snapshots.ObserveAsync(method, message["params"]).FileAndForget("ClaudeVsix/Snapshot");
         _post(message);
+    }
+
+    private void PostQuota()
+    {
+        _post(new JObject { ["type"] = "claude-quota-state", ["limits"] = _state[QuotaKey] ?? new JObject() });
     }
 
     private async Task ShowDiffAsync(string threadId, string root, ClaudeDiffArtifactController.PatchIndex patch)

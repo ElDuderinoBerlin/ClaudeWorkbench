@@ -33,6 +33,12 @@ Der VSIX-Host verwaltet WebView2, den IDE-Kontext und die native Inline-Diff-Ans
 
 Für Schreibzugriffe startet der Host einen separaten Worker, der den Git-Arbeitsbaum vor und nach der Anfrage mit einem temporären Index und Objektspeicher vergleicht. Der native Vergleich unterstützt Keep, Keep All, Undo und Redo. Optionale KI-Folgevorschläge verwenden einen weiteren isolierten Worker.
 
+## Kontingent
+
+Der Ring neben dem Sendepfeil öffnet die Anzeige für das Fünf-Stunden- und das Wochenlimit. Sie zeigt die gemeldete Auslastung, die lokale Rücksetzzeit und den Zeitpunkt der letzten Aktualisierung. Bei einer Warnung von Claude Code oder ab 90 Prozent erscheint ein ausblendbarer Hinweis über dem Eingabefeld.
+
+Claude Workbench aktualisiert die Werte mit den `rate_limit_event`-Ereignissen der laufenden Chat-Anfragen. Die zuletzt gemeldeten Werte bleiben bis zum Ablauf des jeweiligen Zeitfensters sichtbar. Fehlende Angaben erscheinen als Strich. Die Anzeige selbst löst keine Modellanfrage aus. [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/python)
+
 ## Einstellungen
 
 | Einstellung | Verhalten |
@@ -61,6 +67,7 @@ In der Developer PowerShell für Visual Studio ausführen
 msbuild ClaudeWorkbench.sln /restore /p:Configuration=Release /p:RestoreLockedMode=true
 ./scripts/Test-VsixPackage.ps1
 ./scripts/Test-Worker.ps1
+dotnet run --file scripts/Test-Quota.cs -c Release
 ```
 
 Die VSIX liegt unter `ClaudeVsix\bin\Release\ClaudeWorkbench.vsix`. Mit F5 startet das Debug-Projekt in der experimentellen Visual-Studio-Instanz.

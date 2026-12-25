@@ -19,7 +19,7 @@ internal static class SuggestionClient
         var input = new JObject
         {
             ["context"] = context,
-            ["settings"] = new JObject(settings.Properties().Where(p => p.Name.StartsWith("claude-", StringComparison.Ordinal)))
+            ["settings"] = new JObject(settings.Properties().Where(p => p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-quota"))
         };
         using var process = Process.Start(start);
         if (process == null) return new JObject { ["suggestion"] = null };

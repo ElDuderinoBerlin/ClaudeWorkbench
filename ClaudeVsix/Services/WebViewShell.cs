@@ -171,6 +171,7 @@ internal static class WebViewShell
             + WebView2TransportAdapter + "\n"
             + "<script>" + shim + "</script>\n"
             + "<script>" + historyGuard + "</script>\n"
+            + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "claude-quota.js")) + "</script>\n"
             + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "claude-settings.js")) + "</script>\n"
             + "<script>" + diagnostics + "</script>\n"
             + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "claude-brand.js")).Replace("__CLAUDE_ASSET_HOST__", AssetHostName) + "</script>\n";

@@ -48,7 +48,7 @@ internal sealed class WorkerClient : IDisposable
         var message = new JObject
         {
             ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = args,
-            ["cwd"] = root, ["settings"] = new JObject(_settings.Properties().Where(p => p.Name.StartsWith("claude-", StringComparison.Ordinal)))
+            ["cwd"] = root, ["settings"] = new JObject(_settings.Properties().Where(p => p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-quota"))
         };
         var completion = new TaskCompletionSource<JToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = completion;
