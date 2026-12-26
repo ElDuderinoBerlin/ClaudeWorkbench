@@ -269,6 +269,11 @@ internal sealed class WebViewBridge : IDisposable
             return;
         }
         RuntimeDiagnostics.Write(method, _state);
+        if (method == "runtime/models-changed")
+        {
+            RefreshModels();
+            return;
+        }
         if (method == "runtime/quota" && message["params"] is JObject limits)
         {
             var quota = _state[QuotaKey] as JObject ?? new JObject();
@@ -295,8 +300,13 @@ internal sealed class WebViewBridge : IDisposable
             response["error"] = ex.Message;
         }
         _post(response);
-        if (refresh)
-            _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("models", "list") });
+        if (refresh) RefreshModels();
+    }
+
+    private void RefreshModels()
+    {
+        _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("models", "list") });
+        _post(new JObject { ["type"] = "claude-models-changed" });
     }
 
     private void PostQuota()

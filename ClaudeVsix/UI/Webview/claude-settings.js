@@ -63,6 +63,10 @@
     }
 
     window.addEventListener('codex-host-message', event => {
+        if (event.detail?.type === 'claude-models-changed' && document.getElementById('claude-model')) {
+            post({ type: 'claude-settings-request' });
+            return;
+        }
         if (event.detail?.type !== 'claude-settings-state') return;
         for (const [key, , initial] of fields) {
             const input = document.getElementById(key);

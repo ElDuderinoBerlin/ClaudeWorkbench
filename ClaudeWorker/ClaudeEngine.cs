@@ -5,6 +5,7 @@ namespace ClaudeWorker;
 internal sealed class ClaudeEngine
 {
     private readonly Action<JObject> _post;
+    private readonly ClaudeModels _models;
     private readonly JObject _state;
     private readonly object _sync = new();
     private readonly string _historyPath;
@@ -12,9 +13,10 @@ internal sealed class ClaudeEngine
     private readonly JObject _threads;
     private readonly Dictionary<string, CancellationTokenSource> _active = new();
 
-    public ClaudeEngine(Action<JObject> post)
+    public ClaudeEngine(Action<JObject> post, ClaudeModels models)
     {
         _post = post;
+        _models = models;
         _state = new JObject();
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix");
         Directory.CreateDirectory(directory);
@@ -149,6 +151,17 @@ internal sealed class ClaudeEngine
         return new JObject { ["turn"] = turn.DeepClone() };
     }
 
+    private void ObserveQuota(JObject settings, JObject quota)
+    {
+        if ((string?)quota["overageStatus"] is { } status)
+        {
+            quota.Remove("overageStatus");
+            if (_models.ObserveCredits(ClaudeClient.ResolveExecutable(settings), status))
+                Notify("runtime/models-changed", new JObject());
+        }
+        if (quota.HasValues) Notify("runtime/quota", quota);
+    }
+
     private async Task RunAsync(JObject thread, JObject turn, string prompt, JObject args, CancellationTokenSource cancel, JObject settings)
     {
         await Task.Yield();
@@ -172,7 +185,7 @@ internal sealed class ClaudeEngine
         try
         {
             var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings,
-                onQuota: quota => Notify("runtime/quota", quota)));
+                onQuota: quota => ObserveQuota(settings, quota)));
             lock (_sync)
             {
                 thread["sessionId"] = reply.Session.ToString("D");

@@ -7,6 +7,8 @@ internal static class ClaudeQuota
     internal static JObject Parse(JObject info)
     {
         var result = new JObject();
+        var overage = (string?)info["overageStatus"] ?? (string?)info["unifiedWindows"]?["overage"]?["status"];
+        if (overage is "allowed" or "allowed_warning" or "rejected") result["overageStatus"] = overage;
         var windows = info["unifiedWindows"] as JObject;
         var primary = info["rateLimitType"]?.Type == JTokenType.String ? (string?)info["rateLimitType"] : null;
         foreach (var name in new[] { "five_hour", "seven_day" })

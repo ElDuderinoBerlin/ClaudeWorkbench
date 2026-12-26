@@ -26,6 +26,23 @@ foreach (var json in new[] {
         throw new Exception("Expired or missing login was accepted");
 }
 var catalog = Type.GetType("ClaudeWorker.ClaudeModels, ClaudeWorker", throwOnError: true)!;
+var eligible = catalog.GetMethod("EligibleForFable", BindingFlags.Static | BindingFlags.NonPublic)!;
+foreach (var (plan, tier, credits, expected) in new[]
+{
+    ("free", "free", true, false), ("pro", "pro", false, false), ("pro", "pro", true, true),
+    ("max", "max", false, true), ("ultra", "ultra", false, true), ("team", "standard", false, false),
+    ("team", "premium", false, true), ("enterprise", "standard", true, true),
+    ("enterprise", "premium", false, true), ("unknown", "", false, false)
+})
+{
+    var status = Read(new JObject
+    {
+        ["loggedIn"] = true, ["authMethod"] = "claude.ai", ["subscriptionType"] = plan, ["planTier"] = tier
+    }.ToString());
+    if ((bool)eligible.Invoke(null, [status, credits])! != expected) throw new Exception($"Incorrect Fable access for {plan}/{tier}");
+}
+if (!(bool)eligible.Invoke(null, [apiKey, false])! || (bool)eligible.Invoke(null, [Read("""{"loggedIn":false}"""), true])!)
+    throw new Exception("Incorrect Fable access for API or signed-out account");
 var hasFable = catalog.GetMethod("HasFable", BindingFlags.Static | BindingFlags.NonPublic)!;
 var buildList = catalog.GetMethod("BuildList", BindingFlags.Static | BindingFlags.NonPublic)!;
 foreach (var offered in new[] { false, true })

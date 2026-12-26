@@ -60,7 +60,8 @@ internal sealed class ClaudeAccount
             {
                 ["type"] = method is "api_key" or "api_key_helper" ? "apiKey" : "claude",
                 ["authMethod"] = method,
-                ["subscriptionType"] = status["subscriptionType"]
+                ["subscriptionType"] = status["subscriptionType"],
+                ["planTier"] = status["planTier"]
             } : null,
             ["requiresOpenaiAuth"] = false
         };

@@ -59,7 +59,7 @@ Claude Workbench aktualisiert die Werte mit den `rate_limit_event`-Ereignissen d
 
 | Einstellung | Verhalten |
 | --- | --- |
-| Standardmodell | Sonnet, Opus, Haiku und Fable, falls Claude Code den Alias `fable` anbietet. Das Modell lässt sich auch im Eingabefeld wählen. |
+| Standardmodell | Sonnet, Opus, Haiku und Fable, wenn Claude Code das Modell anbietet und der Tarif oder bestätigtes Nutzungsguthaben den Zugriff erlaubt. Das Modell lässt sich auch im Eingabefeld wählen. |
 | Denkaufwand | Niedrig, mittel oder hoch. |
 | Dateizugriff | Nur lesen, planen oder bearbeiten. Standardmäßig ist nur Lesen aktiv. |
 | IDE-Kontext | Aktive Datei, Textauswahl und offene Tabs für den Chat bereitstellen. |
