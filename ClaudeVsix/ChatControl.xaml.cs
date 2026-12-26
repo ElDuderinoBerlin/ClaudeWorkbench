@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -133,6 +134,42 @@ public sealed class ChatControl : Grid, IDisposable
             RuntimeDiagnostics.Failed(ex);
             _error.Text = ex.Message;
         }
+    }
+
+    internal async Task AppendPromptAsync(string text, bool submit, CancellationToken cancellation)
+    {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(cancellation);
+        var script = """
+            ((text, submit) => {
+                const editor = document.querySelector('[contenteditable="true"].ProseMirror');
+                if (!editor || !editor.getClientRects().length) return false;
+                const hasDraft = !!editor.textContent.trim();
+                const send = editor.closest('.rounded-3xl')?.querySelector('button.size-token-button-composer');
+                const canSubmit = submit && !hasDraft && send && !send.querySelector('rect');
+                editor.focus();
+                const selection = document.getSelection();
+                const range = document.createRange();
+                range.selectNodeContents(editor);
+                range.collapse(false);
+                selection.removeAllRanges();
+                selection.addRange(range);
+                if (!document.execCommand('insertText', false, (hasDraft ? '\n\n' : '') + text)) return false;
+                if (canSubmit) {
+                    const expected = editor.textContent;
+                    requestAnimationFrame(() => {
+                        if (send.isConnected && !send.disabled && editor.textContent === expected) send.click();
+                    });
+                }
+                return true;
+            })
+            """ + "(" + JsonConvert.SerializeObject(text) + "," + (submit ? "true" : "false") + ")";
+        for (var attempt = 0; attempt < 150 && !_disposed; attempt++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (_browser.CoreWebView2 is { } core && await core.ExecuteScriptAsync(script) == "true") return;
+            await Task.Delay(100, cancellation);
+        }
+        throw new InvalidOperationException("Das Claude-Eingabefeld ist noch nicht verfügbar.");
     }
 
     private bool IsShell(string uri) => Uri.TryCreate(uri, UriKind.Absolute, out var address)

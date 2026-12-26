@@ -13,6 +13,20 @@ Eigenständiges Add-in für Visual Studio 2022 und 2026 unter Windows x64. Claud
 
 Claude Workbench prüft die Anmeldung über `claude auth status --json`. Bei fehlender oder abgelaufener Anmeldung startet **Anmelden** den CLI-Dialog. **Prüfen** liest den Status erneut ein. Die Kontingentanzeige zeigt den gemeldeten Tarif.
 
+## Kontextmenüs
+
+Im Editor öffnet **Edit with Claude Inline…** (Alt+7) eine Eingabe für die markierte Passage oder die aktuelle Zeile. Claude liefert eine Vorschau. Erst **Übernehmen** ersetzt den Text. Bei zwischenzeitlichen Änderungen muss der Vorschlag neu erstellt werden. **Add Selection to Claude** (Alt+K) fügt die Auswahl mit Dateipfad in den Chatentwurf ein.
+
+Im Editor und im Projektmappen-Explorer bietet das Untermenü **Claude** folgende Aktionen.
+
+- **Add to Claude** ergänzt den Entwurf um die Auswahl oder die Datei- und Projektpfade.
+- **Explain**, **Write Unit Tests** und **Review** verwenden den gewählten Code oder die ausgewählten Elemente.
+- **Review Changes** prüft vorgemerkte und weitere Änderungen an versionierten Dateien.
+- **Suggest Commit Message** berücksichtigt zuerst die vorgemerkten Änderungen. Ist der Index leer, verwendet Claude die Änderungen im Arbeitsverzeichnis.
+- **Write Pull Request Description** vergleicht den aktuellen Branch mit dem ermittelten Basisbranch. Fehlt ein Branch-Diff, dienen lokale Änderungen als Grundlage.
+
+Die Analysebefehle starten bei leerer Eingabe eine Chat-Anfrage. Bei einem vorhandenen Entwurf ergänzen sie den Text zur Prüfung. Commit-Nachricht und Pull-Request-Beschreibung erscheinen als Vorschläge im Chat.
+
 ## Architektur
 
 ```mermaid

@@ -85,6 +85,12 @@ public static class ReviewState {
     $refusal = $apply.Invoke($git, @($directory, $changes[0], $true, $saved, $token)).GetAwaiter().GetResult()
     if (!$refusal -or [IO.File]::ReadAllText($file).Trim() -ne 'changed independently') { throw 'Stale patch was applied' }
     Write-Output 'Review checks passed'
+
+    $diff = $gitType.GetMethod('GetCommandDiffAsync', [Reflection.BindingFlags]'Instance,NonPublic')
+    $review = $diff.Invoke($git, @($directory, $false, $false, $token)).GetAwaiter().GetResult()
+    if (!$review.Contains('+before') -or !$review.Contains('+changed independently')) { throw 'Review must include both Git diffs' }
+    $commit = $diff.Invoke($git, @($directory, $false, $true, $token)).GetAwaiter().GetResult()
+    if (!$commit.Contains('+before') -or $commit.Contains('changed independently')) { throw 'Commit must prefer staged changes' }
 }
 
 $folder = [IO.Directory]::CreateTempSubdirectory('ClaudeWorkbench-test-')
@@ -109,6 +115,18 @@ try {
         if ((Get-FileHash $index).Hash -ne $before) { throw 'Git index changed' }
     }
     finally { Stop-Worker $snapshot }
+
+    git -C $folder.FullName branch -M main
+    git -C $folder.FullName -c user.name=Test -c user.email=test@example.invalid commit -qm base
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to create test baseline' }
+    git -C $folder.FullName checkout -qb feature
+    git -C $folder.FullName -c user.name=Test -c user.email=test@example.invalid commit -qam feature
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to create test branch' }
+    $gitType = [Type]::GetType('ClaudeVsix.Services.ClaudeGitService, ClaudeWorkbench', $true)
+    $git = [Activator]::CreateInstance($gitType, $true)
+    $diff = $gitType.GetMethod('GetCommandDiffAsync', [Reflection.BindingFlags]'Instance,NonPublic')
+    $pr = $diff.Invoke($git, @($folder.FullName, $true, $false, [Threading.CancellationToken]::None)).GetAwaiter().GetResult()
+    if (!$pr.Contains('Basis main') -or !$pr.Contains('+changed independently')) { throw 'Missing pull request diff' }
 }
 finally {
     if ($folder.FullName.StartsWith([IO.Path]::GetTempPath(), [StringComparison]::OrdinalIgnoreCase) -and $folder.Name.StartsWith('ClaudeWorkbench-test-')) {

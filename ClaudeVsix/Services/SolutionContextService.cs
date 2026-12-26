@@ -264,7 +264,7 @@ public sealed class SolutionContextService
         return false;
     }
 
-    private string? TryGetActiveDocumentPath()
+    internal string? TryGetActiveDocumentPath()
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
@@ -339,7 +339,7 @@ public sealed class SolutionContextService
         }
     }
 
-    private static bool TryGetActiveTextView(out IVsTextView? textView)
+    internal static bool TryGetActiveTextView(out IVsTextView? textView)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         textView = null;
@@ -427,7 +427,7 @@ public sealed class SolutionContextService
         return normalizedFile.Substring(rootWithSeparator.Length).Replace('\\', '/');
     }
 
-    private static string FormatPath(string? root, string? path)
+    internal static string FormatPath(string? root, string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -519,7 +519,7 @@ public sealed class SolutionContextService
         }
     }
 
-    private static IReadOnlyList<string> GetSelectedPaths(string workingDirectory)
+    internal static IReadOnlyList<string> GetSelectedPaths(string workingDirectory)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
@@ -534,8 +534,8 @@ public sealed class SolutionContextService
             var items = new List<string>();
             foreach (SelectedItem selectedItem in dte.SelectedItems)
             {
-                var path = selectedItem.ProjectItem?.FileNames[1]
-                    ?? selectedItem.Project?.FullName;
+                var item = selectedItem.ProjectItem;
+                var path = item != null && item.FileCount > 0 ? item.FileNames[1] : selectedItem.Project?.FullName;
                 if (string.IsNullOrWhiteSpace(path))
                 {
                     continue;
@@ -552,7 +552,7 @@ public sealed class SolutionContextService
         }
     }
 
-    private static string TryGetActiveSelectionSnippet(int maxLength = 900)
+    internal static string TryGetActiveSelectionSnippet(int maxLength = 900)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 

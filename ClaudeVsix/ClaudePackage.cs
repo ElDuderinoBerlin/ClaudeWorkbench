@@ -11,7 +11,7 @@ namespace ClaudeVsix;
 
 [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
 [InstalledProductRegistration("Claude Workbench for Visual Studio", "Claude Code chat", "0.1.0")]
-[ProvideMenuResource("Menus.ctmenu", 1)]
+[ProvideMenuResource("Menus.ctmenu", 3)]
 [ProvideToolWindow(typeof(ClaudeToolWindow))]
 [ProvideToolWindow(typeof(UI.ClaudeInlineDiffWindow), MultiInstances = true, Transient = true)]
 [Guid("c8f0792b-cfd0-4bdb-a71d-4c4845e186a2")]
@@ -38,18 +38,21 @@ public sealed class ClaudePackage : AsyncPackage
             VsShellUtilities.ShowMessageBox(this, Services.RuntimeDiagnostics.Describe(), "Claude Runtime Diagnostics",
                 OLEMSGICON.OLEMSGICON_INFO, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
         }, new CommandID(id.Guid, 0x0101)));
+        new ClaudeIdeCommands(this, commands, id.Guid);
         commands.AddCommand(new MenuCommand((_, _) =>
             JoinableTaskFactory.RunAsync(ShowWindowAsync).FileAndForget("ClaudeVsix/ShowWindow"), id));
     }
 
-    private async Task ShowWindowAsync()
+    internal async Task<ChatControl> ShowWindowAsync()
     {
         var window = await FindToolWindowAsync(typeof(ClaudeToolWindow), 0, true, DisposalToken);
         await JoinableTaskFactory.SwitchToMainThreadAsync(DisposalToken);
         if (window?.Frame is IVsWindowFrame frame)
         {
             ErrorHandler.ThrowOnFailure(frame.Show());
+            return (ChatControl)window.Content;
         }
+        throw new InvalidOperationException("Claude Workbench konnte nicht geöffnet werden.");
     }
 }
 

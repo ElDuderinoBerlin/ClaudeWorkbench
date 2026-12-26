@@ -725,6 +725,40 @@ internal sealed class ClaudeGitService
         };
     }
 
+    internal async Task<string> GetCommandDiffAsync(string directory, bool pullRequest, bool commitMessage, CancellationToken token)
+    {
+        var root = await ResolveGitRootAsync(directory, token).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("Der Arbeitsordner ist kein Git-Repository.");
+        var changes = await GetCommitMessageDiffAsync(root, new JObject { ["includeUnstaged"] = !commitMessage }, token).ConfigureAwait(false);
+        var patch = (string?)changes["unifiedDiff"] ?? "";
+        if (commitMessage && patch.Length == 0)
+        {
+            changes = await GetCommitMessageDiffAsync(root, new JObject { ["includeUnstaged"] = true }, token).ConfigureAwait(false);
+            patch = (string?)changes["unifiedDiff"] ?? "";
+        }
+
+        if (pullRequest)
+        {
+            var branch = await CurrentBranchAsync(root, token).ConfigureAwait(false);
+            var baseline = await DefaultBranchAsync(root, token).ConfigureAwait(false);
+            if (baseline == branch)
+            {
+                baseline = await FindNearestAncestorBranchAsync(root, new[] { "main", "master", "develop" }, branch, token)
+                    .ConfigureAwait(false);
+            }
+            if (baseline != null)
+            {
+                var comparison = await GetReviewPatchAsync(root, new JObject { ["baseBranch"] = baseline }, token).ConfigureAwait(false);
+                var branchPatch = (string?)comparison["diff"]?["unifiedDiff"];
+                if (!string.IsNullOrWhiteSpace(branchPatch)) patch = "Basis " + baseline + "\n" + branchPatch;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(patch)) throw new InvalidOperationException("Keine Git-Änderungen für diesen Befehl gefunden.");
+        if (patch.Length > 120000) throw new InvalidOperationException("Die Änderungen sind zu groß. Wähle einen kleineren Änderungsumfang.");
+        return patch;
+    }
+
     private async Task<JObject> GetCommitMessageDiffAsync(
         string cwd,
         JObject values,
