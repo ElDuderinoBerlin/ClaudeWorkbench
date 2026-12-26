@@ -21,10 +21,6 @@
         ['claude-max-turns', label('Maximale Schritte je Anfrage', 'Maximum turns per request'), '', [
             ['', label('CLI-Standard', 'CLI default')], ['5', '5'], ['10', '10'], ['25', '25'], ['50', '50']
         ]],
-        ['language', label('Sprache nach Neustart', 'Language after restart'), '', [
-            ['', label('Automatisch', 'Automatic')], ['de-DE', 'Deutsch'], ['en-US', 'English'],
-            ['es-ES', 'Español'], ['fr-FR', 'Français'], ['pt-BR', 'Português']
-        ]],
         ['claude-directory', label('Arbeitsordner', 'Working directory'), '', null, label('Aktuelle Lösung', 'Current solution')],
         ['claude-executable', label('Claude Code CLI', 'Claude Code CLI'), '', null, label('Automatisch', 'Automatic')]
     ];

@@ -16,7 +16,7 @@ under `claude-worker/DOTNET-LICENSE.txt` and `claude-worker/DOTNET-THIRD-PARTY-N
 - Bundled destination: `ClaudeVsix/UI/Webview/webview`
 - Upstream project: https://github.com/openai/codex
 
-The original webview bundle is used with a provider check adapted for Claude follow-up suggestions. It is
+The original webview bundle is used with a provider check adapted for Claude follow-up suggestions and local activation of the bundled translations. It is
 hosted by a Visual Studio-specific WebView2 bridge; no ownership or
 relicensing of OpenAI artwork, translations, or frontend assets is implied.
 

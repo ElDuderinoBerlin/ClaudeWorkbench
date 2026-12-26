@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using ClaudeVsix.Services;
+using ClaudeWorkbench;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.Web.WebView2.Core;
@@ -91,7 +92,7 @@ public sealed class ChatControl : Grid, IDisposable
             _state = state;
             _error.Text = "";
             var theme = VisualStudioTheme.Capture();
-            var html = WebViewShell.Build(root, _id, (string?)state["language"] is { Length: > 0 } language ? language : System.Globalization.CultureInfo.CurrentUICulture.Name,
+            var html = WebViewShell.Build(root, _id, ClaudeLanguage.Resolve(ClaudeLanguage.Preference(state)),
                 theme, initialRoute: _bridge?.CurrentRoute, diagnosticLoggingEnabled: (bool?)state["diagnostic-settings"] == true,
                 tooltipsEnabled: (bool?)state["tooltip-settings"] != false,
                 followUpSuggestionsEnabled: (bool?)state["follow-up-suggestions-settings"] != false,
@@ -199,7 +200,19 @@ public sealed class ChatControl : Grid, IDisposable
 
     private void Post(JObject message)
     {
-        if (!_disposed) _browser.CoreWebView2?.PostWebMessageAsJson(message.ToString(Formatting.None));
+        if (_disposed || _browser.CoreWebView2 is not { } core) return;
+        if ((string?)message["type"] == "claude-language-changed")
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ClaudeVsix", "WebView2", "shell", _id + ".html");
+            var html = File.ReadAllText(path);
+            var previous = (string)message["previous"]!;
+            var next = (string)message["locale"]!;
+            File.WriteAllText(path, html.Replace("<html lang=\"" + previous + "\"", "<html lang=\"" + next + "\""));
+            core.Reload();
+            return;
+        }
+        core.PostWebMessageAsJson(message.ToString(Formatting.None));
     }
 
     public void Dispose()

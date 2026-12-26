@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ClaudeVsix.UI;
+using ClaudeWorkbench;
 using Microsoft.VisualStudio.Shell;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -48,6 +49,8 @@ internal sealed class WebViewBridge : IDisposable
         _post = post;
         _store = store;
         _state = state;
+        var preference = ClaudeLanguage.Preference(state);
+        if (preference != null) _state["language"] = preference;
         _diffs = new ClaudeDiffArtifactController((patch, directory) =>
         {
             ThreadHelper.ThrowIfNotOnUIThread();
@@ -358,6 +361,7 @@ internal sealed class WebViewBridge : IDisposable
     private Task<JToken> HostRequestAsync(string method, JObject args)
     {
         var key = (string?)args["key"] ?? "";
+        if (key.StartsWith("chatgpt.", StringComparison.Ordinal)) key = key.Substring("chatgpt.".Length);
         switch (method)
         {
             case "git-origins":
@@ -379,20 +383,24 @@ internal sealed class WebViewBridge : IDisposable
             case "os-info":
                 return Task.FromResult<JToken>(new JObject { ["platform"] = "win32", ["arch"] = "x64", ["homedir"] = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ["tmpdir"] = Path.GetTempPath() });
             case "locale-info":
-                return Task.FromResult<JToken>(new JObject { ["ideLocale"] = (string?)_state["language"] ?? CultureInfo.CurrentUICulture.Name, ["systemLocale"] = CultureInfo.CurrentUICulture.Name });
+                return Task.FromResult<JToken>(new JObject { ["ideLocale"] = ClaudeLanguage.Resolve(ClaudeLanguage.Preference(_state)), ["systemLocale"] = CultureInfo.CurrentUICulture.Name });
             case "get-settings":
             case "get-configuration":
                 var values = new JObject
                 {
-                    ["localeOverride"] = _state["language"], ["composerEnterBehavior"] = _state["composerEnterBehavior"] ?? "enter",
+                    ["localeOverride"] = ClaudeLanguage.Preference(_state), ["composerEnterBehavior"] = _state["composerEnterBehavior"] ?? "enter",
                     ["followUpQueueMode"] = "queue", ["includeIdeContext"] = (bool?)_state["claude-context"] != false
                 };
                 return Task.FromResult<JToken>(new JObject { ["config"] = values, ["values"] = values });
             case "get-setting":
+                if (key == "localeOverride") return Task.FromResult<JToken>(new JObject { ["value"] = ClaudeLanguage.Preference(_state) });
+                goto case "get-global-state";
             case "get-global-state":
                 if (key == "viewed2025-09-15-nux" || key == "viewed2025-09-15-apikey-auth-nux") return Task.FromResult<JToken>(new JObject { ["value"] = true });
                 return Task.FromResult<JToken>(new JObject { ["value"] = _state[key] });
             case "set-setting":
+                if (key == "localeOverride") return SetLanguageAsync((string?)args["value"]);
+                goto case "set-global-state";
             case "set-global-state":
                 if (!key.StartsWith("claude-", StringComparison.Ordinal)) SaveAsync(key, args["value"]).FileAndForget("ClaudeVsix/State");
                 return Task.FromResult<JToken>(new JObject { ["ok"] = true });
@@ -422,6 +430,18 @@ internal sealed class WebViewBridge : IDisposable
             default:
                 return Task.FromResult<JToken>(new JObject());
         }
+    }
+
+    private async Task<JToken> SetLanguageAsync(string? value)
+    {
+        var previous = ClaudeLanguage.Resolve(ClaudeLanguage.Preference(_state));
+        var selected = ClaudeLanguage.Normalize(value);
+        await Task.WhenAll(SaveAsync("language", new JValue(selected ?? "")), SaveAsync("localeOverride", null),
+            SaveAsync("chatgpt.localeOverride", null));
+        var locale = ClaudeLanguage.Resolve(selected);
+        if (locale != previous)
+            _post(new JObject { ["type"] = "claude-language-changed", ["previous"] = previous, ["locale"] = locale });
+        return new JObject { ["ok"] = true };
     }
 
     private async Task<JToken> GetOriginsAsync(JObject args, string directory)
