@@ -37,7 +37,7 @@
         .claude-quota-warning button:first-of-type { background:var(--vscode-button-secondaryBackground);
             color:var(--vscode-button-secondaryForeground); white-space:nowrap; }
         .claude-quota .close { font-size:20px; line-height:1; }
-        .claude-quota[hidden] { display:none !important; }
+        .claude-quota[hidden], .claude-quota button[hidden] { display:none !important; }
         dialog.claude-quota { padding:18px; border:1px solid var(--vscode-panel-border); border-radius:14px;
             width:min(390px,calc(100vw - 24px)); max-height:calc(100vh - 24px); margin:auto; overflow:auto;
             background:var(--vscode-sideBar-background); box-shadow:0 12px 36px #0005; }
@@ -79,7 +79,16 @@
     const details = element('div', '');
     const manage = button(text('Nutzung auf claude.ai verwalten', 'Manage usage on claude.ai'),
         () => post('claude-quota-open'), 'manage');
-    dialog.append(header, details, manage);
+    const account = element('div', 'muted');
+    const auth = element('div', 'claude-quota claude-quota-warning');
+    auth.hidden = true;
+    auth.setAttribute('role', 'status');
+    const authMessage = element('span', '');
+    const login = button(text('Anmelden', 'Sign in'), () => post('claude-auth-login'));
+    const refresh = button(text('Prüfen', 'Check'), () =>
+        window.acquireVsCodeApi().postMessage({ type: 'claude-auth-request', refresh: true }));
+    auth.append(authMessage, login, refresh);
+    dialog.append(header, account, details, manage);
     dialog.addEventListener('click', event => {
         if (event.target !== dialog) return;
         const bounds = dialog.getBoundingClientRect();
@@ -199,18 +208,36 @@
             if (indicator.parentElement !== send.parentElement) send.before(indicator);
         }
         if (warning.parentElement !== composer.parentElement) composer.before(warning);
+        if (auth.parentElement !== composer.parentElement) composer.before(auth);
     }
 
     new MutationObserver(() => {
-        if (scheduled || (indicator.isConnected && warning.isConnected)) return;
+        if (scheduled || (indicator.isConnected && warning.isConnected && auth.isConnected)) return;
         scheduled = true;
         requestAnimationFrame(mount);
     }).observe(document.documentElement, { subtree: true, childList: true });
     window.addEventListener('codex-host-message', event => {
+        if (event.detail?.type === 'claude-auth-state') {
+            const status = event.detail;
+            auth.hidden = status.loggedIn === true;
+            login.hidden = status.loggedIn !== false;
+            authMessage.textContent = status.error || text('Bei Claude Code anmelden', 'Sign in to Claude Code');
+            const plan = status.account?.subscriptionType;
+            account.textContent = status.loggedIn
+                ? (plan ? 'Claude ' + plan[0].toUpperCase() + plan.slice(1) : status.account.authMethod)
+                : authMessage.textContent;
+            if (!status.loggedIn) {
+                limits = {};
+                render();
+            }
+            return;
+        }
         if (event.detail?.type !== 'claude-quota-state') return;
         limits = event.detail.limits || {};
         render();
     });
     render();
     post('claude-quota-request');
+    post('claude-auth-request');
+    window.addEventListener('focus', () => post('claude-auth-request'));
 })();

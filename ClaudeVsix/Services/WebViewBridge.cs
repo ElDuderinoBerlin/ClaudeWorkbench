@@ -24,6 +24,7 @@ internal sealed class WebViewBridge : IDisposable
     private readonly Func<string, JObject> _ideContext;
     private readonly Func<string, int?, int?, bool> _openFile;
     private readonly WorkerClient _engine;
+    private string? _cliPath;
     private readonly Dictionary<string, CancellationTokenSource> _suggestions = new();
     private readonly ClaudeGitService _git = new();
     private readonly ClaudeDiffArtifactController _diffs;
@@ -115,6 +116,18 @@ internal sealed class WebViewBridge : IDisposable
             case "navigate-to-route":
                 _post(new JObject { ["type"] = "navigate-to-route", ["path"] = message["path"] ?? (type == "show-settings" ? "/settings" : "/"), ["state"] = message["state"] });
                 break;
+            case "claude-auth-request":
+                await PostAccountAsync((bool?)message["refresh"] == true);
+                break;
+            case "claude-auth-login":
+                var executable = (string?)_state["claude-executable"];
+                if (string.IsNullOrWhiteSpace(executable)) executable = _cliPath;
+                if (executable != null && File.Exists(executable) && Path.IsPathRooted(executable)
+                    && string.Equals(Path.GetFileName(executable), "claude.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    Process.Start(new ProcessStartInfo(executable, "auth login") { UseShellExecute = true });
+                }
+                break;
             case "claude-quota-request":
                 PostQuota();
                 break;
@@ -129,6 +142,7 @@ internal sealed class WebViewBridge : IDisposable
                 if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "language" or "claude-context")
                 {
                     await SaveAsync(key, message["value"]);
+                    if (key == "claude-executable") await PostAccountAsync(true);
                     _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("config") });
                     _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("model/list") });
                 }
@@ -239,7 +253,8 @@ internal sealed class WebViewBridge : IDisposable
         var method = (string?)message["method"] ?? "";
         if (method == "runtime/ready")
         {
-            RuntimeDiagnostics.SetExecutable((string?)message["params"]?["executable"] ?? "");
+            _cliPath = (string?)message["params"]?["executable"];
+            RuntimeDiagnostics.SetExecutable(_cliPath ?? "");
             return;
         }
         RuntimeDiagnostics.Write(method, _state);
@@ -253,6 +268,22 @@ internal sealed class WebViewBridge : IDisposable
         }
         _snapshots.ObserveAsync(method, message["params"]).FileAndForget("ClaudeVsix/Snapshot");
         _post(message);
+    }
+
+    private async Task PostAccountAsync(bool refresh)
+    {
+        var response = new JObject { ["type"] = "claude-auth-state" };
+        try
+        {
+            var status = await _engine.RequestAsync("account/read", new JObject { ["refresh"] = refresh });
+            response["loggedIn"] = status["loggedIn"];
+            response["account"] = status["account"];
+        }
+        catch (Exception ex)
+        {
+            response["error"] = ex.Message;
+        }
+        _post(response);
     }
 
     private void PostQuota()

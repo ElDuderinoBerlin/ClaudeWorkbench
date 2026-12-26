@@ -11,6 +11,8 @@ Eigenständiges Add-in für Visual Studio 2022 und 2026 unter Windows x64. Claud
 3. Eine Lösung, ein Projekt oder eine Datei öffnen. Unter **Ansicht → Claude Workbench** den Chat aufrufen.
 4. Über das Zahnrad unter **Allgemein → Claude Code** die Vorgaben einstellen.
 
+Claude Workbench prüft die Anmeldung über `claude auth status --json`. Bei fehlender oder abgelaufener Anmeldung startet **Anmelden** den CLI-Dialog. **Prüfen** liest den Status erneut ein. Die Kontingentanzeige zeigt den gemeldeten Tarif.
+
 ## Architektur
 
 ```mermaid
@@ -67,6 +69,7 @@ In der Developer PowerShell für Visual Studio ausführen
 msbuild ClaudeWorkbench.sln /restore /p:Configuration=Release /p:RestoreLockedMode=true
 ./scripts/Test-VsixPackage.ps1
 ./scripts/Test-Worker.ps1
+dotnet run --file scripts/Test-Account.cs -c Release
 dotnet run --file scripts/Test-Quota.cs -c Release
 ```
 
