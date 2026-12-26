@@ -31,6 +31,7 @@ internal sealed class WebViewBridge : IDisposable
     private readonly Dictionary<string, (string Id, TaskCompletionSource<bool> Completion)> _activeTurns = new();
     private readonly HashSet<string> _replacingTurns = new();
     private readonly Dictionary<string, CancellationTokenSource> _suggestions = new();
+    internal ClaudeFilePicker Files { get; } = new();
     private readonly ClaudeGitService _git = new();
     private readonly ClaudeDiffArtifactController _diffs;
     private readonly ClaudeShellTurnDiffs _snapshots;
@@ -438,6 +439,19 @@ internal sealed class WebViewBridge : IDisposable
         if (key.StartsWith("chatgpt.", StringComparison.Ordinal)) key = key.Substring("chatgpt.".Length);
         switch (method)
         {
+            case "pick-files":
+            case "pick-file":
+                return Task.FromResult(Files.Pick(args, method == "pick-files"));
+            case "read-file-binary":
+                return Files.ReadBinaryAsync(args);
+            case "read-file-metadata":
+                return Task.FromResult<JToken>(ClaudeFilePicker.Metadata(args));
+            case "paths-exist":
+                var paths = args["paths"] as JArray ?? new JArray();
+                return Task.FromResult<JToken>(new JObject
+                {
+                    ["existingPaths"] = new JArray(paths.Values<string>().Where(path => File.Exists(path) || Directory.Exists(path)))
+                });
             case "git-origins":
                 return GetOriginsAsync(args, Root);
             case "active-workspace-roots":

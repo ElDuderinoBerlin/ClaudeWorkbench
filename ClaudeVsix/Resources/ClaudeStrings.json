@@ -1,5 +1,11 @@
 {
   "locales": ["de-DE", "en-US", "es-ES", "fr-FR", "pt-BR"],
+  "selectFiles": ["Dateien auswählen", "Select files", "Seleccionar archivos", "Sélectionner des fichiers", "Selecionar arquivos"],
+  "selectFile": ["Datei auswählen", "Select file", "Seleccionar archivo", "Sélectionner un fichier", "Selecionar arquivo"],
+  "images": ["Bilder", "Images", "Imágenes", "Images", "Imagens"],
+  "allFiles": ["Alle Dateien", "All files", "Todos los archivos", "Tous les fichiers", "Todos os arquivos"],
+  "attachmentTooLarge": ["Der Anhang ist zu groß.", "The attachment is too large.", "El archivo adjunto es demasiado grande.", "La pièce jointe est trop volumineuse.", "O anexo é muito grande."],
+  "attachmentChanged": ["Die Datei hat sich geändert. Füge sie erneut hinzu.", "The file changed. Attach it again.", "El archivo ha cambiado. Vuelve a adjuntarlo.", "Le fichier a changé. Joins-le à nouveau.", "O arquivo mudou. Anexe-o novamente."],
   "defaultModel": ["Standardmodell", "Default model", "Modelo predeterminado", "Modèle par défaut", "Modelo padrão"],
   "effort": ["Denkaufwand", "Reasoning effort", "Esfuerzo de razonamiento", "Effort de raisonnement", "Esforço de raciocínio"],
   "low": ["Niedrig", "Low", "Bajo", "Faible", "Baixo"],
