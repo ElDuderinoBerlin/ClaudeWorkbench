@@ -56,6 +56,12 @@ foreach (var offered in new[] { false, true })
     if (choices.Any(item => (string?)item["model"] == "fable") != offered
         || (string?)choices.Single(item => (bool)item["isDefault"]!)["model"] != (offered ? "fable" : "sonnet"))
         throw new Exception("Incorrect Fable availability or default");
+    foreach (var choice in choices)
+    {
+        if (choice["inputModalities"] is not JArray modalities || !modalities.Values<string>().Contains("image")
+            || !modalities.Values<string>().Contains("text"))
+            throw new Exception($"Missing text or image support for {choice["model"]}");
+    }
     var sonnet = choices.Single(item => (string?)item["model"] == "sonnet");
     var haiku = choices.Single(item => (string?)item["model"] == "haiku");
     if (sonnet["supportedReasoningEfforts"]!.Count() != 5 || (string?)sonnet["defaultReasoningEffort"] != "max"

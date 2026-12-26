@@ -124,7 +124,7 @@ internal sealed class ClaudeModels
             {
                 ["id"] = model, ["model"] = model, ["displayName"] = "Claude " + name,
                 ["description"] = "Claude " + name, ["hidden"] = false, ["isDefault"] = model == selected,
-                ["inputModalities"] = new JArray("text"), ["defaultReasoningEffort"] = defaultLevel,
+                ["inputModalities"] = new JArray("text", "image"), ["defaultReasoningEffort"] = defaultLevel,
                 ["supportedReasoningEfforts"] = new JArray(levels.Select(level =>
                     new JObject { ["reasoningEffort"] = level, ["description"] = ClaudeLanguage.T(level) }))
             });
