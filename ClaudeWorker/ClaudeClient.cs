@@ -59,11 +59,17 @@ internal static class ClaudeClient
     public static async Task<ClaudeReply> SendAsync(
         string directory, string prompt, string model, bool allowEdits, Guid? session,
         IProgress<string> progress, CancellationToken cancellation, JObject settings, bool suggestion = false,
-        Action<JObject>? onQuota = null, bool inlineEdit = false)
+        Action<JObject>? onQuota = null, bool inlineEdit = false, JArray? images = null)
     {
         cancellation.ThrowIfCancellationRequested();
         var executable = ResolveExecutable(settings);
         var start = CreateStartInfo(executable, directory, BuildArguments(model, allowEdits, session, settings, suggestion));
+
+        if (images?.Count > 0)
+        {
+            start.Arguments += " --input-format stream-json";
+            prompt = BuildImageMessage(prompt, images);
+        }
 
         if (inlineEdit)
         {
@@ -98,6 +104,40 @@ internal static class ClaudeClient
         {
             Stop(process);
         }
+    }
+
+    internal static string BuildImageMessage(string prompt, JArray images)
+    {
+        var content = new JArray();
+        if (prompt.Length > 0) content.Add(new JObject { ["type"] = "text", ["text"] = prompt });
+        long totalBytes = 0;
+        foreach (var image in images)
+        {
+            var url = (string?)image["url"] ?? "";
+            var separator = url.IndexOf(',');
+            if (separator < 0 || !url.StartsWith("data:", StringComparison.Ordinal)
+                || !url.Substring(0, separator).EndsWith(";base64", StringComparison.Ordinal))
+                throw new InvalidDataException(ClaudeLanguage.T("invalidImage"));
+            var mediaType = url.Substring(5, separator - 12);
+            if (mediaType is not ("image/png" or "image/jpeg" or "image/gif" or "image/webp"))
+                throw new InvalidDataException(ClaudeLanguage.T("invalidImage"));
+            var data = url.Substring(separator + 1);
+            if (data.Length > 28_000_000) throw new InvalidDataException(ClaudeLanguage.T("attachmentTooLarge"));
+            var length = Convert.FromBase64String(data).Length;
+            totalBytes += length;
+            if (length == 0 || length > 20 * 1024 * 1024 || totalBytes > 40 * 1024 * 1024)
+                throw new InvalidDataException(ClaudeLanguage.T("attachmentTooLarge"));
+            content.Add(new JObject
+            {
+                ["type"] = "image",
+                ["source"] = new JObject { ["type"] = "base64", ["media_type"] = mediaType, ["data"] = data }
+            });
+        }
+        var message = new JObject
+        {
+            ["type"] = "user", ["message"] = new JObject { ["role"] = "user", ["content"] = content }
+        };
+        return message.ToString(Newtonsoft.Json.Formatting.None) + "\n";
     }
 
     internal static async Task<ClaudeReply?> ReadEventsAsync(TextReader output, IProgress<string> progress, Action<JObject>? onQuota)

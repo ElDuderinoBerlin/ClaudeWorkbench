@@ -140,12 +140,14 @@ internal sealed class ClaudeEngine
         if (_active.ContainsKey(id)) throw new InvalidOperationException(ClaudeLanguage.T("active"));
         var input = args["input"] as JArray ?? new JArray();
         var prompt = string.Join("\n", input.Select(item => (string?)item["text"]).Where(text => !string.IsNullOrWhiteSpace(text)));
-        if (prompt.Length == 0) throw new InvalidOperationException(ClaudeLanguage.T("empty"));
+        var images = args["imageData"] as JArray;
+        if (prompt.Length == 0 && images?.Count is not > 0) throw new InvalidOperationException(ClaudeLanguage.T("empty"));
         var turn = new JObject { ["id"] = Id(), ["status"] = "inProgress", ["items"] = new JArray(), ["error"] = null, ["startedAt"] = Now() };
         var user = new JObject { ["id"] = Id(), ["type"] = "userMessage", ["content"] = input.DeepClone() };
         ((JArray)turn["items"]!).Add(user);
         ((JArray)thread["turns"]!).Add(turn);
-        if ((string?)thread["preview"] == "") thread["preview"] = prompt.Substring(0, Math.Min(120, prompt.Length));
+        if ((string?)thread["preview"] == "")
+            thread["preview"] = prompt.Length == 0 ? ClaudeLanguage.T("images") : prompt.Substring(0, Math.Min(120, prompt.Length));
         thread["updatedAt"] = Now();
         var cancel = new CancellationTokenSource();
         _active.Add(id, cancel);
@@ -187,7 +189,7 @@ internal sealed class ClaudeEngine
         try
         {
             var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings,
-                onQuota: quota => ObserveQuota(settings, quota)));
+                onQuota: quota => ObserveQuota(settings, quota), images: args["imageData"] as JArray));
             lock (_sync)
             {
                 thread["sessionId"] = reply.Session.ToString("D");

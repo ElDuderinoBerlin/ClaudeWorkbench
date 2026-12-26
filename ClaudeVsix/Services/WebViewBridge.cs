@@ -266,6 +266,7 @@ internal sealed class WebViewBridge : IDisposable
     {
         if (method == "turn/steer") return await ReplaceTurnAsync(args);
         if (method == "config/batchWrite") return await SaveModelSelectionAsync(args);
+        if (method == "turn/start") await Files.PrepareImagesAsync(args);
         ClaudeShellTurnDiffs.Turn? snapshot = null;
         if (method == "turn/start" && (string?)_state["claude-permission"] == "edit"
             && (string?)args["sandboxPolicy"]?["type"] != "readOnly"
@@ -442,6 +443,8 @@ internal sealed class WebViewBridge : IDisposable
             case "pick-files":
             case "pick-file":
                 return Task.FromResult(Files.Pick(args, method == "pick-files"));
+            case "read-dropped-image":
+                return Files.PreviewImageAsync(args);
             case "read-file-binary":
                 return Files.ReadBinaryAsync(args);
             case "read-file-metadata":

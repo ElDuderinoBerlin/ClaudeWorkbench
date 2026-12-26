@@ -47,17 +47,38 @@ internal sealed class ClaudeFilePicker
         return new JObject { ["contentsBase64"] = data, ["data"] = data };
     }
 
-    internal string GetAttachment(JObject args)
+    internal async Task<JToken> PreviewImageAsync(JObject args)
+    {
+        var path = GetAttachment(args);
+        return await Task.Run(() => ClaudeAttachmentImage.Read(path));
+    }
+
+    internal async Task PrepareImagesAsync(JObject args)
+    {
+        if (args["input"] is not JArray input) return;
+        var images = new JArray();
+        foreach (var item in input.OfType<JObject>())
+        {
+            if ((string?)item["type"] == "localImage")
+                images.Add(await PreviewImageAsync(item));
+            else if ((string?)item["type"] == "image")
+                images.Add(item.DeepClone());
+        }
+        // Keep image bytes out of the persisted message history.
+        if (images.Count > 0) args["imageData"] = images;
+    }
+
+    private string GetAttachment(JObject args)
     {
         var path = ResolvePath((string?)args["path"] ?? (string?)args["uri"]);
         if (!_attachments.Contains(path)) throw new InvalidOperationException(ClaudeLanguage.T("selectFile"));
         return path;
     }
 
-    internal static byte[] ReadFile(string path)
+    internal static byte[] ReadFile(string path, int maxBytes = 50 * 1024 * 1024)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length > 50 * 1024 * 1024) throw new InvalidDataException(ClaudeLanguage.T("attachmentTooLarge"));
+        if (stream.Length > maxBytes) throw new InvalidDataException(ClaudeLanguage.T("attachmentTooLarge"));
         using var reader = new BinaryReader(stream);
         var data = reader.ReadBytes((int)stream.Length);
         if (data.Length != stream.Length) throw new IOException(ClaudeLanguage.T("attachmentChanged"));
