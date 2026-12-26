@@ -30,6 +30,9 @@ try {
     if ($manifest.PackageManifest.Metadata.Identity.Id -ne 'ElDuderinoBerlin.ClaudeWorkbench') {
         throw 'Unexpected VSIX identity'
     }
+    # The Marketplace upload form can interpret the entire manifest value as one tag.
+    $tags = [string]$manifest.PackageManifest.Metadata.Tags
+    if ($tags.Length -ge 50) { throw 'The Marketplace tag field must contain fewer than 50 characters.' }
     $pkgReader = [IO.StreamReader]::new($archive.GetEntry('ClaudeWorkbench.pkgdef').Open())
     try { $registration = $pkgReader.ReadToEnd() }
     finally { $pkgReader.Dispose() }

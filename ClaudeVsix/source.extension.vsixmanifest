@@ -8,7 +8,7 @@
     <GettingStartedGuide>https://github.com/ElDuderinoBerlin/ClaudeWorkbench#installation</GettingStartedGuide>
     <ReleaseNotes>https://github.com/ElDuderinoBerlin/ClaudeWorkbench/releases</ReleaseNotes>
     <Icon>Resources\MarketplaceIcon.png</Icon>
-    <Tags>claude;anthropic;ai;assistant;chat;visual studio;tool window</Tags>
+    <Tags>claude</Tags>
   </Metadata>
   <Installation>
     <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[17.0,)">
