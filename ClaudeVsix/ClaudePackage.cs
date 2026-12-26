@@ -50,11 +50,15 @@ public sealed class ClaudePackage : AsyncPackage
             JoinableTaskFactory.RunAsync(ShowWindowAsync).FileAndForget("ClaudeVsix/ShowWindow"), id));
 
         if ((bool?)settings["openOnStartup"] != false)
-        {
-            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            cancellationToken.ThrowIfCancellationRequested();
-            await ShowWindowAsync();
-        }
+            OpenWhenIdleAsync(DisposalToken).FileAndForget("ClaudeVsix/AutoOpen");
+    }
+
+    private async Task OpenWhenIdleAsync(CancellationToken cancellationToken)
+    {
+        await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        cancellationToken.ThrowIfCancellationRequested();
+        await ShowWindowAsync();
     }
 
     internal async Task<ChatControl> ShowWindowAsync()
