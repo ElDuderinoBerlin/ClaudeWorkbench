@@ -273,7 +273,7 @@ internal sealed class WebViewBridge : IDisposable
     {
         if (method == "turn/steer") return await ReplaceTurnAsync(args);
         if (method == "config/batchWrite") return await SaveModelSelectionAsync(args);
-        if (method == "turn/start") await Files.PrepareImagesAsync(args);
+        if (method == "turn/start") await Files.PrepareAttachmentsAsync(args);
         ClaudeShellTurnDiffs.Turn? snapshot = null;
         if (method == "turn/start" && (string?)_state["claude-permission"] == "edit"
             && (string?)args["sandboxPolicy"]?["type"] != "readOnly"
@@ -316,7 +316,11 @@ internal sealed class WebViewBridge : IDisposable
             await _engine.RequestAsync("turn/interrupt", new JObject { ["threadId"] = threadId, ["turnId"] = current.Id });
             await current.Completion.Task;
             var thread = await _engine.RequestAsync("thread/read", new JObject { ["threadId"] = threadId });
-            var next = new JObject { ["threadId"] = threadId, ["input"] = args["input"], ["cwd"] = thread["thread"]?["cwd"] };
+            var next = new JObject
+            {
+                ["threadId"] = threadId, ["input"] = args["input"], ["attachments"] = args["attachments"],
+                ["cwd"] = thread["thread"]?["cwd"]
+            };
             var result = await EngineRequestAsync("turn/start", next);
             return new JObject { ["turnId"] = result["turn"]?["id"] };
         }

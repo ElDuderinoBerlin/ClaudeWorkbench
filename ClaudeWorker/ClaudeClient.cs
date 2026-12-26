@@ -59,16 +59,16 @@ internal static class ClaudeClient
     public static async Task<ClaudeReply> SendAsync(
         string directory, string prompt, string model, bool allowEdits, Guid? session,
         IProgress<string> progress, CancellationToken cancellation, JObject settings, bool suggestion = false,
-        Action<JObject>? onQuota = null, bool inlineEdit = false, JArray? images = null)
+        Action<JObject>? onQuota = null, bool inlineEdit = false, JArray? attachments = null)
     {
         cancellation.ThrowIfCancellationRequested();
         var executable = ResolveExecutable(settings);
         var start = CreateStartInfo(executable, directory, BuildArguments(model, allowEdits, session, settings, suggestion));
 
-        if (images?.Count > 0)
+        if (attachments?.Count > 0)
         {
             start.Arguments += " --input-format stream-json";
-            prompt = BuildImageMessage(prompt, images);
+            prompt = BuildAttachmentMessage(prompt, attachments);
         }
 
         if (inlineEdit)
@@ -106,20 +106,21 @@ internal static class ClaudeClient
         }
     }
 
-    internal static string BuildImageMessage(string prompt, JArray images)
+    internal static string BuildAttachmentMessage(string prompt, JArray attachments)
     {
         var content = new JArray();
         if (prompt.Length > 0) content.Add(new JObject { ["type"] = "text", ["text"] = prompt });
         long totalBytes = 0;
-        foreach (var image in images)
+        foreach (var attachment in attachments)
         {
-            var url = (string?)image["url"] ?? "";
+            var url = (string?)attachment["url"] ?? "";
             var separator = url.IndexOf(',');
             if (separator < 0 || !url.StartsWith("data:", StringComparison.Ordinal)
                 || !url.Substring(0, separator).EndsWith(";base64", StringComparison.Ordinal))
                 throw new InvalidDataException(ClaudeLanguage.T("invalidImage"));
             var mediaType = url.Substring(5, separator - 12);
-            if (mediaType is not ("image/png" or "image/jpeg" or "image/gif" or "image/webp"))
+            var pdf = (string?)attachment["type"] == "document" && mediaType == "application/pdf";
+            if (!pdf && mediaType is not ("image/png" or "image/jpeg" or "image/gif" or "image/webp"))
                 throw new InvalidDataException(ClaudeLanguage.T("invalidImage"));
             var data = url.Substring(separator + 1);
             if (data.Length > 28_000_000) throw new InvalidDataException(ClaudeLanguage.T("attachmentTooLarge"));
@@ -127,11 +128,13 @@ internal static class ClaudeClient
             totalBytes += length;
             if (length == 0 || length > 20 * 1024 * 1024 || totalBytes > 40 * 1024 * 1024)
                 throw new InvalidDataException(ClaudeLanguage.T("attachmentTooLarge"));
-            content.Add(new JObject
+            var block = new JObject
             {
-                ["type"] = "image",
+                ["type"] = pdf ? "document" : "image",
                 ["source"] = new JObject { ["type"] = "base64", ["media_type"] = mediaType, ["data"] = data }
-            });
+            };
+            if (pdf) block["title"] = attachment["title"];
+            content.Add(block);
         }
         var message = new JObject
         {

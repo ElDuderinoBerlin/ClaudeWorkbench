@@ -33,6 +33,8 @@ To stop the window from opening automatically when you load a solution, turn off
 
 Drag files, folders, or projects from Solution Explorer into the chat. You can also drag files from Windows Explorer or use **+ → Add photos & files** to select multiple files. Long lists wrap into rows and scroll vertically. Use the **X** on a file to remove it from the draft.
 
+Claude Workbench sends selected images and PDFs directly with the request, including files outside the solution. You can send a PDF on its own or with a question. Each attachment can be up to 20 MiB, with a combined limit of 40 MiB. Claude Code and the selected model may impose smaller limits.
+
 ## Context menus
 
 In the editor, **Edit with Claude Inline…** (Alt+7) opens a prompt for the selected text or the current line. Claude previews the replacement. Select **Apply** to replace the text. If the text changes while you are reviewing the preview, generate a new suggestion. **Add Selection to Claude** (Alt+K) adds the selection and file path to your chat draft.

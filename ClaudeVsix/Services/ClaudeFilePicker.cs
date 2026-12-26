@@ -53,19 +53,40 @@ internal sealed class ClaudeFilePicker
         return await Task.Run(() => ClaudeAttachmentImage.Read(path));
     }
 
-    internal async Task PrepareImagesAsync(JObject args)
+    internal async Task PrepareAttachmentsAsync(JObject args)
     {
-        if (args["input"] is not JArray input) return;
-        var images = new JArray();
-        foreach (var item in input.OfType<JObject>())
+        var data = new JArray();
+        if (args["input"] is JArray input)
         {
-            if ((string?)item["type"] == "localImage")
-                images.Add(await PreviewImageAsync(item));
-            else if ((string?)item["type"] == "image")
-                images.Add(item.DeepClone());
+            foreach (var item in input.OfType<JObject>())
+            {
+                if ((string?)item["type"] == "localImage")
+                    data.Add(await PreviewImageAsync(item));
+                else if ((string?)item["type"] == "image")
+                    data.Add(item.DeepClone());
+            }
         }
-        // Keep image bytes out of the persisted message history.
-        if (images.Count > 0) args["imageData"] = images;
+
+        if (args["attachments"] is JArray files)
+        {
+            foreach (var file in files.OfType<JObject>())
+            {
+                var path = (string?)file["fsPath"] ?? (string?)file["path"];
+                if (!string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase)) continue;
+                var selected = GetAttachment(new JObject { ["path"] = path });
+                var bytes = await Task.Run(() => ReadFile(selected, 20 * 1024 * 1024));
+                if (bytes.Length < 5 || System.Text.Encoding.ASCII.GetString(bytes, 0, 5) != "%PDF-")
+                    throw new InvalidDataException(ClaudeLanguage.T("invalidPdf"));
+                data.Add(new JObject
+                {
+                    ["type"] = "document", ["title"] = Path.GetFileName(selected),
+                    ["url"] = "data:application/pdf;base64," + Convert.ToBase64String(bytes)
+                });
+            }
+        }
+
+        // Only the worker request carries the document bytes, never the saved chat.
+        args["attachmentData"] = data;
     }
 
     private string GetAttachment(JObject args)

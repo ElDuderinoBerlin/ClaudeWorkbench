@@ -80,6 +80,16 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     if ($picked.label.ToString() -ne 'sample.txt' -or $picked.fsPath.ToString() -ne $file -or $picked.path.ToString() -ne $file) {
         throw 'Incorrect file picker response'
     }
+    [string]$pdf = Join-Path $directory 'report file.PDF'
+    [IO.File]::WriteAllText($pdf, '%PDF-1.4')
+    $attach = $pickerType.GetMethod('Attach', [Reflection.BindingFlags]'Instance,NonPublic')
+    $prepare = $pickerType.GetMethod('PrepareAttachmentsAsync', [Reflection.BindingFlags]'Instance,NonPublic')
+    $request = [Newtonsoft.Json.Linq.JObject]::Parse('{"input":[],"attachments":[]}')
+    $request['attachments'].Add($attach.Invoke($picker, @($pdf)))
+    $prepare.Invoke($picker, (, $request)).GetAwaiter().GetResult() | Out-Null
+    if ($request['attachmentData'][0]['title'].ToString() -ne 'report file.PDF' -or
+        $request['attachmentData'][0]['url'].ToString() -ne 'data:application/pdf;base64,JVBERi0xLjQ=' -or
+        $request['input'].Count -ne 0) { throw 'PDF attachment was not prepared separately from chat history' }
     $diffType = $assembly.GetType('ClaudeVsix.Services.ClaudeDiffArtifactController', $true)
     $parse = $diffType.GetMethod('Parse', [Reflection.BindingFlags]'Static,NonPublic')
     $changes = @($parse.Invoke($null, @($patch)))

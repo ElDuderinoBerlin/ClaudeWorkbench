@@ -140,14 +140,17 @@ internal sealed class ClaudeEngine
         if (_active.ContainsKey(id)) throw new InvalidOperationException(ClaudeLanguage.T("active"));
         var input = args["input"] as JArray ?? new JArray();
         var prompt = string.Join("\n", input.Select(item => (string?)item["text"]).Where(text => !string.IsNullOrWhiteSpace(text)));
-        var images = args["imageData"] as JArray;
-        if (prompt.Length == 0 && images?.Count is not > 0) throw new InvalidOperationException(ClaudeLanguage.T("empty"));
+        var attachments = args["attachmentData"] as JArray;
+        if (prompt.Length == 0 && attachments?.Count is not > 0) throw new InvalidOperationException(ClaudeLanguage.T("empty"));
         var turn = new JObject { ["id"] = Id(), ["status"] = "inProgress", ["items"] = new JArray(), ["error"] = null, ["startedAt"] = Now() };
         var user = new JObject { ["id"] = Id(), ["type"] = "userMessage", ["content"] = input.DeepClone() };
+        if (args["attachments"] is JArray files) user["attachments"] = files.DeepClone();
         ((JArray)turn["items"]!).Add(user);
         ((JArray)thread["turns"]!).Add(turn);
         if ((string?)thread["preview"] == "")
-            thread["preview"] = prompt.Length == 0 ? ClaudeLanguage.T("images") : prompt.Substring(0, Math.Min(120, prompt.Length));
+            thread["preview"] = prompt.Length == 0
+                ? (string?)attachments?.First?["title"] ?? ClaudeLanguage.T("images")
+                : prompt.Substring(0, Math.Min(120, prompt.Length));
         thread["updatedAt"] = Now();
         var cancel = new CancellationTokenSource();
         _active.Add(id, cancel);
@@ -189,7 +192,7 @@ internal sealed class ClaudeEngine
         try
         {
             var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings,
-                onQuota: quota => ObserveQuota(settings, quota), images: args["imageData"] as JArray));
+                onQuota: quota => ObserveQuota(settings, quota), attachments: args["attachmentData"] as JArray));
             lock (_sync)
             {
                 thread["sessionId"] = reply.Session.ToString("D");

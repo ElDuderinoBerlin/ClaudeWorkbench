@@ -95,12 +95,12 @@ foreach (var (model, effort) in new[] { ("sonnet", "medium"), ("opus", "xhigh"),
     if (!cli.Contains($"--model {model}") || !cli.Contains($"--effort {effort}") || !cli.Contains($"--resume {session:D}"))
         throw new Exception("The resumed session did not receive the selected model and effort");
 }
-var imageMessage = client.GetMethod("BuildImageMessage", BindingFlags.Static | BindingFlags.NonPublic)!;
+var attachmentMessage = client.GetMethod("BuildAttachmentMessage", BindingFlags.Static | BindingFlags.NonPublic)!;
 const string data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 var images = new JArray(new JObject { ["type"] = "image", ["url"] = "data:image/png;base64," + data });
 foreach (var prompt in new[] { "", "Describe the image" })
 {
-    var json = (string)imageMessage.Invoke(null, [prompt, images])!;
+    var json = (string)attachmentMessage.Invoke(null, [prompt, images])!;
     var message = JObject.Parse(json);
     var content = (JArray)message["message"]!["content"]!;
     if (!json.EndsWith("\n") || (string?)message["type"] != "user" || (string?)message["message"]?["role"] != "user"
@@ -108,4 +108,11 @@ foreach (var prompt in new[] { "", "Describe the image" })
         || (string?)content.Last?["source"]?["data"] != data || (prompt.Length > 0 && (string?)content[0]["text"] != prompt))
         throw new Exception("Incorrect Claude image message");
 }
-Console.WriteLine("Claude account, model, session, image and language checks passed");
+var pdf = new JObject { ["type"] = "document", ["title"] = "Report.pdf", ["url"] = "data:application/pdf;base64,JVBERi0xLjQ=" };
+var mixed = JObject.Parse((string)attachmentMessage.Invoke(null, ["Review", new JArray(pdf, images[0])])!);
+var blocks = (JArray)mixed["message"]!["content"]!;
+if (blocks.Count != 3 || (string?)blocks[1]["type"] != "document" || (string?)blocks[1]["title"] != "Report.pdf"
+    || (string?)blocks[1]["source"]?["media_type"] != "application/pdf" || (string?)blocks[1]["source"]?["data"] != "JVBERi0xLjQ="
+    || (string?)blocks[2]["type"] != "image")
+    throw new Exception("Incorrect mixed PDF and image message");
+Console.WriteLine("Claude account, model, session, attachment and language checks passed");

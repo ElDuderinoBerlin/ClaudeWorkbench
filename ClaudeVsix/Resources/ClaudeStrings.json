@@ -4,6 +4,7 @@
   "dropHere": ["Dateien, Ordner oder Projekte hier ablegen", "Drop files, folders or projects here", "Suelta aquí archivos, carpetas o proyectos", "Déposez ici des fichiers, dossiers ou projets", "Solte arquivos, pastas ou projetos aqui"],
   "selectFiles": ["Dateien auswählen", "Select files", "Seleccionar archivos", "Sélectionner des fichiers", "Selecionar arquivos"],
   "selectFile": ["Datei auswählen", "Select file", "Seleccionar archivo", "Sélectionner un fichier", "Selecionar arquivo"],
+  "invalidPdf": ["Die Datei ist kein gültiges PDF.", "The file is not a valid PDF.", "El archivo no es un PDF válido.", "Le fichier n’est pas un PDF valide.", "O arquivo não é um PDF válido."],
   "invalidImage": ["Das Bild ist beschädigt, zu groß oder hat ein nicht unterstütztes Format.", "The image is damaged, too large or in an unsupported format.", "La imagen está dañada, es demasiado grande o tiene un formato no compatible.", "L’image est endommagée, trop volumineuse ou dans un format non pris en charge.", "A imagem está danificada, é muito grande ou tem um formato incompatível."],
   "images": ["Bilder", "Images", "Imágenes", "Images", "Imagens"],
   "allFiles": ["Alle Dateien", "All files", "Todos los archivos", "Tous les fichiers", "Todos os arquivos"],
