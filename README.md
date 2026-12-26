@@ -97,7 +97,11 @@ Claude Workbench updates the display from `rate_limit_event` events during chat 
 
 Changing the model in the chat or settings takes effect on the next request. Claude Workbench passes the selection to the CLI with `--model` and `--effort`. For an existing session, it also passes `--resume`. The current request keeps its original settings.
 
-The CLI runs in restricted mode. `Read`, `Glob`, and `Grep` are available for analysis. Enabling editing also allows `Edit` and `Write`. Shell commands and MCP are disabled. AI-generated follow-up suggestions are off by default and generate additional model requests when enabled. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
+Read only, Plan, and Read and edit use Claude Code’s restricted mode. Read only allows `Read`, `Glob`, and `Grep` in the workspace. Read and edit also allows `Edit` and `Write`.
+
+**Full access** in the chat asks for confirmation before each request. Once confirmed, Claude can read and change files on any accessible drive, run shell commands, and use web tools. Visual Studio reviews changes in the workspace Git repository. Files outside it may change without appearing in the comparison. Declining cancels the request. Claude Code policies and Windows permissions still apply.
+
+AI-generated follow-up suggestions are off by default and generate additional model requests when enabled. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 
 Claude Workbench stores settings and chat history locally in `%LOCALAPPDATA%\ClaudeVsix`. Claude Code manages its own session transcripts. **View → Claude Runtime Diagnostics** shows the worker version, process ID, CLI path, and last startup error.
 

@@ -5,7 +5,7 @@ Use Claude Code from a docked chat in Visual Studio 2022 and 2026 on Windows x64
 ## Work with your code
 
 - Open **View → Claude Workbench** to resume your last chat. Choose the model and reasoning effort in the composer.
-- Drag files, folders, or projects from Solution Explorer into the chat. Add files and images from Windows Explorer or use **+ → Add photos & files**.
+- Drag files, folders, or projects from Solution Explorer into the chat. Add files, PDFs, and images from Windows Explorer or use **+ → Add photos & files**.
 - Press **Alt+K** to add selected code to the draft. Press **Alt+7** to preview an inline edit and apply it when ready.
 - Right-click a selection, file, or project to explain code, write unit tests, review changes, or draft a commit message or pull request description.
 - Review file changes in the chat or in a Visual Studio comparison window. The separate window supports keeping, undoing, and redoing changes.
@@ -18,6 +18,8 @@ Use Claude Code from a docked chat in Visual Studio 2022 and 2026 on Windows x64
 1. [Install Claude Code](https://code.claude.com/docs/en/setup) and run `claude auth login`.
 2. Install Claude Workbench and restart Visual Studio. Open a solution or select **View → Claude Workbench**.
 3. Open **General → Claude Code** to select a model, set the working directory, and choose file access. **Read only** is the default. Git is required for worktree comparisons.
+
+**Full access** asks for confirmation per request before allowing access to other drives, shell commands, and the network. Selected PDFs and images can be sent directly in read-only mode.
 
 Choose English, German, Spanish, French, or Brazilian Portuguese under **General → Language**. Use **Back to chat** to return to the conversation.
 

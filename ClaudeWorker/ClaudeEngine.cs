@@ -138,6 +138,8 @@ internal sealed class ClaudeEngine
     {
         var id = (string)thread["id"]!;
         if (_active.ContainsKey(id)) throw new InvalidOperationException(ClaudeLanguage.T("active"));
+        if (ClaudeTurnAccess.RequestsFullAccess(args, _state) && (bool?)args["fullAccessConfirmed"] != true)
+            throw new InvalidOperationException(ClaudeLanguage.T("fullAccessCancelled"));
         var input = args["input"] as JArray ?? new JArray();
         var prompt = string.Join("\n", input.Select(item => (string?)item["text"]).Where(text => !string.IsNullOrWhiteSpace(text)));
         var attachments = args["attachmentData"] as JArray;
@@ -182,7 +184,8 @@ internal sealed class ClaudeEngine
         if ((string?)mode?["mode"] == "plan") settings["claude-permission"] = "plan";
         var directory = (string)thread["cwd"]!;
         Guid? session = Guid.TryParse((string?)thread["sessionId"], out var existing) ? existing : null;
-        var writable = (string?)settings["claude-permission"] == "edit" && (string?)args["sandboxPolicy"]?["type"] != "readOnly";
+        var writable = ClaudeTurnAccess.CanEdit(args, settings);
+        var fullAccess = ClaudeTurnAccess.RequestsFullAccess(args, settings) && (bool?)args["fullAccessConfirmed"] == true;
         Notify("turn/started", new JObject { ["threadId"] = id, ["turn"] = turn });
         Notify("item/started", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
         var progress = new TextProgress(text => Notify("item/agentMessage/delta", new JObject
@@ -192,7 +195,7 @@ internal sealed class ClaudeEngine
         try
         {
             var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings,
-                onQuota: quota => ObserveQuota(settings, quota), attachments: args["attachmentData"] as JArray));
+                onQuota: quota => ObserveQuota(settings, quota), attachments: args["attachmentData"] as JArray, fullAccess: fullAccess));
             lock (_sync)
             {
                 thread["sessionId"] = reply.Session.ToString("D");

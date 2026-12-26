@@ -91,10 +91,26 @@ foreach (var (key, value, expected) in new[] {
 var session = Guid.NewGuid();
 foreach (var (model, effort) in new[] { ("sonnet", "medium"), ("opus", "xhigh"), ("haiku", "max") })
 {
-    var cli = (string)arguments.Invoke(null, [model, false, session, new JObject { ["claude-effort"] = effort }, false])!;
+    var cli = (string)arguments.Invoke(null, [model, false, session, new JObject { ["claude-effort"] = effort }, false, false])!;
     if (!cli.Contains($"--model {model}") || !cli.Contains($"--effort {effort}") || !cli.Contains($"--resume {session:D}"))
         throw new Exception("The resumed session did not receive the selected model and effort");
 }
+var access = Type.GetType("ClaudeWorkbench.ClaudeTurnAccess, ClaudeWorker", true)!;
+var request = JObject.Parse("""{"sandboxPolicy":{"type":"dangerFullAccess"}}""");
+var settings = new JObject { ["claude-permission"] = "read" };
+bool Full() => (bool)access.GetMethod("RequestsFullAccess", BindingFlags.Static | BindingFlags.NonPublic)!
+    .Invoke(null, [request, settings])!;
+string Flags(bool suggestion) => (string)arguments.Invoke(null, ["opus", true, session, settings, suggestion, Full()])!;
+var full = Flags(false);
+if (!Full() || full.Contains("--restricted") || !full.Contains("Read,Glob,Grep,Edit,Write,PowerShell,Bash,WebFetch,WebSearch")
+    || !Flags(true).Contains("--restricted") || Flags(true).Contains("PowerShell"))
+    throw new Exception("Full access or isolated request restrictions are incorrect");
+request["collaborationMode"] = new JObject { ["mode"] = "plan" };
+if (Full()) throw new Exception("Plan mode allowed full access");
+request.Remove("collaborationMode");
+request["sandboxPolicy"]!["type"] = "readOnly";
+if (Full() || !Flags(false).Contains("--restricted") || Flags(false).Contains("PowerShell"))
+    throw new Exception("Full access persisted into a restricted turn");
 var attachmentMessage = client.GetMethod("BuildAttachmentMessage", BindingFlags.Static | BindingFlags.NonPublic)!;
 const string data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 var images = new JArray(new JObject { ["type"] = "image", ["url"] = "data:image/png;base64," + data });

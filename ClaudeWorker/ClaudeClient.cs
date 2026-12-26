@@ -36,21 +36,25 @@ internal static class ClaudeClient
         return executable;
     }
 
-    internal static string BuildArguments(string model, bool allowEdits, Guid? session, JObject settings, bool suggestion = false)
+    internal static string BuildArguments(string model, bool allowEdits, Guid? session, JObject settings, bool suggestion = false, bool fullAccess = false)
     {
         if (model is not ("default" or "sonnet" or "opus" or "haiku" or "fable"))
         {
             throw new ArgumentException(ClaudeLanguage.T("unknown"), nameof(model));
         }
 
-        var tools = allowEdits ? "Read,Glob,Grep,Edit,Write" : "Read,Glob,Grep";
+        var plan = (string?)settings["claude-permission"] == "plan";
+        fullAccess = fullAccess && allowEdits && !suggestion && !plan;
+        var tools = allowEdits && !plan ? "Read,Glob,Grep,Edit,Write" : "Read,Glob,Grep";
+        if (fullAccess) tools += ",PowerShell,Bash,WebFetch,WebSearch";
         var args = "--print --verbose --output-format stream-json --include-partial-messages"
-            + " --restricted --strict-mcp-config --disallowedTools mcp__*"
+            + (fullAccess ? "" : " --restricted")
+            + " --strict-mcp-config --disallowedTools mcp__*"
             + (suggestion ? " --tools \"\" --no-session-persistence" : $" --tools {tools} --allowedTools {tools}");
         var effort = (string?)settings["claude-effort"];
         if (effort is "low" or "medium" or "high" or "xhigh" or "max") args += " --effort " + effort;
         if (int.TryParse((string?)settings["claude-max-turns"], out var limit) && limit is >= 1 and <= 100) args += " --max-turns " + limit;
-        args += (string?)settings["claude-permission"] == "plan" ? " --permission-mode plan" : " --permission-mode dontAsk";
+        args += plan ? " --permission-mode plan" : " --permission-mode dontAsk";
         if (model != "default") args += " --model " + model;
         if (session.HasValue) args += " --resume " + session.Value.ToString("D");
         return args;
@@ -59,11 +63,17 @@ internal static class ClaudeClient
     public static async Task<ClaudeReply> SendAsync(
         string directory, string prompt, string model, bool allowEdits, Guid? session,
         IProgress<string> progress, CancellationToken cancellation, JObject settings, bool suggestion = false,
-        Action<JObject>? onQuota = null, bool inlineEdit = false, JArray? attachments = null)
+        Action<JObject>? onQuota = null, bool inlineEdit = false, JArray? attachments = null, bool fullAccess = false)
     {
         cancellation.ThrowIfCancellationRequested();
         var executable = ResolveExecutable(settings);
-        var start = CreateStartInfo(executable, directory, BuildArguments(model, allowEdits, session, settings, suggestion));
+        var start = CreateStartInfo(executable, directory, BuildArguments(model, allowEdits, session, settings, suggestion, fullAccess));
+
+        if (fullAccess && allowEdits && !suggestion && (string?)settings["claude-permission"] != "plan")
+        {
+            start.Environment["CLAUDE_CODE_USE_POWERSHELL_TOOL"] = "1";
+            start.Environment["CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY"] = "1";
+        }
 
         if (attachments?.Count > 0)
         {

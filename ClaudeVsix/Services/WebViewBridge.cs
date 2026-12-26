@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using ClaudeVsix.UI;
 using ClaudeWorkbench;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Shell.Interop;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -271,12 +272,31 @@ internal sealed class WebViewBridge : IDisposable
 
     private async Task<JToken> EngineRequestAsync(string method, JObject args)
     {
+        if (method is "turn/start" or "turn/steer")
+        {
+            // The renderer may request access, but only the native dialog can grant it.
+            args.Remove("fullAccessConfirmed");
+            if (ClaudeTurnAccess.RequestsFullAccess(args, _state))
+            {
+                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+                var result = VsShellUtilities.ShowMessageBox(ServiceProvider.GlobalProvider,
+                    ClaudeLanguage.T("confirmFullAccess"), "Claude Workbench", OLEMSGICON.OLEMSGICON_WARNING,
+                    OLEMSGBUTTON.OLEMSGBUTTON_YESNO, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_SECOND);
+                if (result != (int)System.Windows.MessageBoxResult.Yes)
+                    throw new OperationCanceledException(ClaudeLanguage.T("fullAccessCancelled"));
+                args["fullAccessConfirmed"] = true;
+            }
+        }
         if (method == "turn/steer") return await ReplaceTurnAsync(args);
         if (method == "config/batchWrite") return await SaveModelSelectionAsync(args);
+        return await SendEngineRequestAsync(method, args);
+    }
+
+    private async Task<JToken> SendEngineRequestAsync(string method, JObject args)
+    {
         if (method == "turn/start") await Files.PrepareAttachmentsAsync(args);
         ClaudeShellTurnDiffs.Turn? snapshot = null;
-        if (method == "turn/start" && (string?)_state["claude-permission"] == "edit"
-            && (string?)args["sandboxPolicy"]?["type"] != "readOnly"
+        if (method == "turn/start" && ClaudeTurnAccess.CanEdit(args, _state)
             && (string?)args["threadId"] is { Length: > 0 } threadId && (string?)args["cwd"] is { Length: > 0 } cwd)
         {
             snapshot = await _snapshots.BeginAsync(threadId, cwd, CancellationToken.None);
@@ -319,9 +339,10 @@ internal sealed class WebViewBridge : IDisposable
             var next = new JObject
             {
                 ["threadId"] = threadId, ["input"] = args["input"], ["attachments"] = args["attachments"],
-                ["cwd"] = thread["thread"]?["cwd"]
+                ["cwd"] = thread["thread"]?["cwd"], ["sandboxPolicy"] = args["sandboxPolicy"],
+                ["collaborationMode"] = args["collaborationMode"], ["fullAccessConfirmed"] = args["fullAccessConfirmed"]
             };
-            var result = await EngineRequestAsync("turn/start", next);
+            var result = await SendEngineRequestAsync("turn/start", next);
             return new JObject { ["turnId"] = result["turn"]?["id"] };
         }
         finally
