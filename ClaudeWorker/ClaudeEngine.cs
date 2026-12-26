@@ -109,7 +109,9 @@ internal sealed class ClaudeEngine
             case "turn/start":
                 return StartTurn(Thread(id), args);
             case "turn/interrupt":
-                if (_active.TryGetValue(id, out var source)) source.Cancel();
+                if (_active.TryGetValue(id, out var source) &&
+                    ((string?)args["turnId"] is not { } expected || (string?)Thread(id)["turns"]?.Last?["id"] == expected))
+                    source.Cancel();
                 return new JObject();
             case "hooks/list":
             case "skills/list":

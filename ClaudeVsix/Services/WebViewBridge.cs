@@ -28,6 +28,8 @@ internal sealed class WebViewBridge : IDisposable
     private readonly WorkerClient _engine;
     private string? _cliPath;
     internal string CurrentRoute { get; private set; } = "/";
+    private readonly Dictionary<string, (string Id, TaskCompletionSource<bool> Completion)> _activeTurns = new();
+    private readonly HashSet<string> _replacingTurns = new();
     private readonly Dictionary<string, CancellationTokenSource> _suggestions = new();
     private readonly ClaudeGitService _git = new();
     private readonly ClaudeDiffArtifactController _diffs;
@@ -261,6 +263,7 @@ internal sealed class WebViewBridge : IDisposable
 
     private async Task<JToken> EngineRequestAsync(string method, JObject args)
     {
+        if (method == "turn/steer") return await ReplaceTurnAsync(args);
         if (method == "config/batchWrite") return await SaveModelSelectionAsync(args);
         ClaudeShellTurnDiffs.Turn? snapshot = null;
         if (method == "turn/start" && (string?)_state["claude-permission"] == "edit"
@@ -284,6 +287,32 @@ internal sealed class WebViewBridge : IDisposable
         {
             _snapshots.Stop(snapshot);
             throw;
+        }
+    }
+
+    // Claude Code runs one process per turn. Finish the interrupted turn before
+    // capturing the next Git snapshot or starting the next Claude process.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD003:Avoid awaiting foreign Tasks",
+        Justification = "The worker notification completes this signal asynchronously on the UI thread.")]
+    private async Task<JToken> ReplaceTurnAsync(JObject args)
+    {
+        var threadId = (string?)args["threadId"] ?? "";
+        if (!_activeTurns.TryGetValue(threadId, out var current) || current.Id != (string?)args["expectedTurnId"]
+            || !_replacingTurns.Add(threadId))
+            throw new InvalidOperationException(ClaudeLanguage.T("turnChanged"));
+
+        try
+        {
+            await _engine.RequestAsync("turn/interrupt", new JObject { ["threadId"] = threadId, ["turnId"] = current.Id });
+            await current.Completion.Task;
+            var thread = await _engine.RequestAsync("thread/read", new JObject { ["threadId"] = threadId });
+            var next = new JObject { ["threadId"] = threadId, ["input"] = args["input"], ["cwd"] = thread["thread"]?["cwd"] };
+            var result = await EngineRequestAsync("turn/start", next);
+            return new JObject { ["turnId"] = result["turn"]?["id"] };
+        }
+        finally
+        {
+            _replacingTurns.Remove(threadId);
         }
     }
 
@@ -344,7 +373,18 @@ internal sealed class WebViewBridge : IDisposable
             PostQuota();
             return;
         }
-        _snapshots.ObserveAsync(method, message["params"]).FileAndForget("ClaudeVsix/Snapshot");
+        var parameters = message["params"];
+        _snapshots.ObserveAsync(method, parameters).FileAndForget("ClaudeVsix/Snapshot");
+        if ((string?)parameters?["threadId"] is { } thread && (string?)parameters["turn"]?["id"] is { } turn)
+        {
+            if (method == "turn/started")
+                _activeTurns[thread] = (turn, new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously));
+            else if (method == "turn/completed" && _activeTurns.TryGetValue(thread, out var current) && current.Id == turn)
+            {
+                _activeTurns.Remove(thread);
+                current.Completion.TrySetResult(true);
+            }
+        }
         _post(message);
     }
 
@@ -425,10 +465,11 @@ internal sealed class WebViewBridge : IDisposable
                     ["openOnStartup"] = (bool?)_state["openOnStartup"] != false,
                     ["localeOverride"] = ClaudeLanguage.Preference(_state),
                     ["composerEnterBehavior"] = ComposerBehavior, ["reviewDelivery"] = ReviewDelivery,
-                    ["followUpQueueMode"] = "queue", ["includeIdeContext"] = (bool?)_state["claude-context"] != false
+                    ["followUpQueueMode"] = FollowUpMode, ["includeIdeContext"] = (bool?)_state["claude-context"] != false
                 };
                 return Task.FromResult<JToken>(new JObject { ["config"] = values, ["values"] = values });
             case "get-setting":
+                if (key == "followUpQueueMode") return Task.FromResult<JToken>(new JObject { ["value"] = FollowUpMode });
                 if (key == "reviewDelivery") return Task.FromResult<JToken>(new JObject { ["value"] = ReviewDelivery });
                 if (key == "composerEnterBehavior") return Task.FromResult<JToken>(new JObject { ["value"] = ComposerBehavior });
                 if (key == "openOnStartup") return Task.FromResult<JToken>(new JObject { ["value"] = (bool?)_state[key] != false });
@@ -439,6 +480,7 @@ internal sealed class WebViewBridge : IDisposable
                 return Task.FromResult<JToken>(new JObject { ["value"] = _state[key] });
             case "set-setting":
                 if (key == "localeOverride") return SetLanguageAsync((string?)args["value"]);
+                if (key == "followUpQueueMode") return SetChoiceAsync(key, args["value"], "queue", "steer", "interrupt");
                 if (key == "reviewDelivery") return SetChoiceAsync(key, args["value"], "inline", "detached");
                 if (key == "composerEnterBehavior") return SetChoiceAsync(key, args["value"], "enter", "cmdIfMultiline", "ctrlEnter");
                 goto case "set-global-state";
@@ -472,6 +514,8 @@ internal sealed class WebViewBridge : IDisposable
                 return Task.FromResult<JToken>(new JObject());
         }
     }
+
+    private string FollowUpMode => (string?)_state["followUpQueueMode"] is "interrupt" or "steer" ? "steer" : "queue";
 
     private string ReviewDelivery => (string?)_state["reviewDelivery"] == "inline" ? "inline" : "detached";
 
@@ -510,6 +554,8 @@ internal sealed class WebViewBridge : IDisposable
 
     public void Dispose()
     {
+        foreach (var turn in _activeTurns.Values) turn.Completion.TrySetCanceled();
+        _activeTurns.Clear();
         foreach (var source in _suggestions.Values.ToArray()) source.Cancel();
         _engine.Dispose();
         _snapshots.Dispose();
