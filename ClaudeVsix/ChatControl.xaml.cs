@@ -1,11 +1,13 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using ClaudeVsix.Services;
+using ClaudeVsix.UI;
 using ClaudeWorkbench;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Shell;
@@ -16,9 +18,9 @@ using Newtonsoft.Json.Linq;
 
 namespace ClaudeVsix;
 
-public sealed class ChatControl : Grid, IDisposable
+public sealed partial class ChatControl : Grid, IDisposable
 {
-    private WebView2 _browser = new();
+    private WebView2 _browser = new() { AllowExternalDrop = false };
     private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12) };
     private readonly WebViewStateStore _store = new();
     private string _id = Guid.NewGuid().ToString("N");
@@ -33,6 +35,7 @@ public sealed class ChatControl : Grid, IDisposable
 
     public ChatControl()
     {
+        InitializeDropTargets();
         Children.Add(_browser);
         Children.Add(_error);
         Loaded += OnLoaded;
@@ -63,8 +66,9 @@ public sealed class ChatControl : Grid, IDisposable
             (_nativeHandle != IntPtr.Zero && native != IntPtr.Zero && _nativeHandle != native));
         if (changed)
         {
+            DisposeDropTargets();
             var previous = _browser;
-            _browser = new WebView2();
+            _browser = new WebView2 { AllowExternalDrop = false };
             _id = Guid.NewGuid().ToString("N");
             _initializing = false;
             _nativeHandle = IntPtr.Zero;
@@ -107,6 +111,7 @@ public sealed class ChatControl : Grid, IDisposable
             await browser.EnsureCoreWebView2Async(environment);
             if (_disposed || browser != _browser) return;
             _nativeHandle = browser.Handle;
+            _dropTargets = new ClaudeBrowserDropTargets(_nativeHandle, CanAcceptNativeDrop, HandleNativeDrop, SetDropHint);
 
             var core = browser.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
@@ -115,6 +120,7 @@ public sealed class ChatControl : Grid, IDisposable
             core.SetVirtualHostNameToFolderMapping(WebViewShell.AssetHostName, root, CoreWebView2HostResourceAccessKind.Allow);
             core.SetVirtualHostNameToFolderMapping(WebViewShell.ShellHostName, shell, CoreWebView2HostResourceAccessKind.DenyCors);
             core.NavigationStarting += (_, args) => args.Cancel = !IsShell(args.Uri);
+            core.NavigationCompleted += (_, _) => _dropTargets?.Refresh();
             core.NewWindowRequested += (_, args) => args.Handled = true;
             core.WebMessageReceived += OnMessage;
             browser.ZoomFactor = (double?)state[WebViewStateStore.ChatZoomFactorKey] ?? 1;
@@ -180,6 +186,11 @@ public sealed class ChatControl : Grid, IDisposable
         if ((string?)envelope["channel"] != "codex-webview-ipc" || (string?)envelope["webviewId"] != _id) return;
         if (envelope["message"] is JObject message)
         {
+            if ((string?)message["type"] == "attach-dropped-files")
+            {
+                AttachDroppedPaths(e.AdditionalObjects.OfType<CoreWebView2File>().Select(file => file.Path));
+                return;
+            }
             _bridge?.HandleAsync(message).FileAndForget("ClaudeVsix/Message");
         }
     }
@@ -226,6 +237,7 @@ public sealed class ChatControl : Grid, IDisposable
         Unloaded -= OnUnloaded;
         PresentationSource.RemoveSourceChangedHandler(this, OnSourceChanged);
         VSColorTheme.ThemeChanged -= OnThemeChanged;
+        DisposeDropTargets();
         _bridge?.Dispose();
         _browser.Dispose();
     }

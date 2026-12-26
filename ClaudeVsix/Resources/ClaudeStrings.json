@@ -1,5 +1,6 @@
 {
   "locales": ["de-DE", "en-US", "es-ES", "fr-FR", "pt-BR"],
+  "dropHere": ["Dateien, Ordner oder Projekte hier ablegen", "Drop files, folders or projects here", "Suelta aquí archivos, carpetas o proyectos", "Déposez ici des fichiers, dossiers ou projets", "Solte arquivos, pastas ou projetos aqui"],
   "selectFiles": ["Dateien auswählen", "Select files", "Seleccionar archivos", "Sélectionner des fichiers", "Selecionar arquivos"],
   "selectFile": ["Datei auswählen", "Select file", "Seleccionar archivo", "Sélectionner un fichier", "Selecionar arquivo"],
   "images": ["Bilder", "Images", "Imágenes", "Images", "Imagens"],
