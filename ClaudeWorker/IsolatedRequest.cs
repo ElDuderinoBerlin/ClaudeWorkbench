@@ -33,6 +33,8 @@ internal static class IsolatedRequest
         }
         catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or IOException)
         {
+            if (inlineEdit && !cancel.IsCancellationRequested)
+                Console.WriteLine(JsonConvert.SerializeObject(new { error = ex.Message }));
             return 1;
         }
     }

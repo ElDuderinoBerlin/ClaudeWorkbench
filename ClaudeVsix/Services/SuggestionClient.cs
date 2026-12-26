@@ -34,6 +34,10 @@ internal static class SuggestionClient
         await writer.WriteLineAsync(input.ToString(Formatting.None)).ConfigureAwait(false);
         var result = await process.StandardOutput.ReadLineAsync().ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
-        return result == null ? null : JsonConvert.DeserializeObject<string>(result);
+        if (result == null) return null;
+        var reply = JToken.Parse(result);
+        if (reply is JObject error && (string?)error["error"] is { } message)
+            throw new InvalidOperationException(message);
+        return (string?)reply;
     }
 }

@@ -51,6 +51,14 @@ try {
 }
 finally { Stop-Worker $server }
 
+$inline = Start-Worker 'inline-edit' $root
+try {
+    $inline.StandardInput.WriteLine('{"settings":{"claude-executable":"missing.exe"},"context":{"selection":"int a = 1;"}}')
+    $reply = Read-Reply $inline | ConvertFrom-Json
+    if (!$reply.error -or !$inline.WaitForExit(5000) -or $inline.ExitCode -ne 1) { throw 'Inline error was not forwarded' }
+}
+finally { $inline.Dispose() }
+
 function Test-Review([string]$directory, [string]$file, [string]$patch) {
     $bin = Join-Path $root "ClaudeVsix\bin\$Configuration\net472"
     [Reflection.Assembly]::LoadFrom((Join-Path $bin 'Newtonsoft.Json.dll')) | Out-Null
