@@ -152,7 +152,7 @@ internal sealed class WebViewBridge : IDisposable
                     await SaveAsync(key, message["value"]);
                     if (key == "claude-executable") await PostAccountAsync(true);
                     _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("config") });
-                    _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("models", "list") });
+                    RefreshModels();
                 }
                 break;
             case "recent-history-request":
@@ -237,6 +237,7 @@ internal sealed class WebViewBridge : IDisposable
 
     private async Task<JToken> EngineRequestAsync(string method, JObject args)
     {
+        if (method == "config/batchWrite") return await SaveModelSelectionAsync(args);
         ClaudeShellTurnDiffs.Turn? snapshot = null;
         if (method == "turn/start" && (string?)_state["claude-permission"] == "edit"
             && (string?)args["sandboxPolicy"]?["type"] != "readOnly"
@@ -257,6 +258,39 @@ internal sealed class WebViewBridge : IDisposable
             _snapshots.Stop(snapshot);
             throw;
         }
+    }
+
+    private async Task<JToken> SaveModelSelectionAsync(JObject args)
+    {
+        if (args["edits"] is not JArray edits || edits.Count == 0)
+            throw new InvalidOperationException("Die Modellauswahl fehlt.");
+
+        string? model = null;
+        string? effort = null;
+        foreach (var edit in edits)
+        {
+            switch ((string?)edit["keyPath"])
+            {
+                case "model":
+                    model = (string?)edit["value"];
+                    break;
+                case "model_reasoning_effort":
+                    effort = (string?)edit["value"];
+                    break;
+                default:
+                    throw new InvalidOperationException("Diese Einstellung wird von Claude Workbench nicht unterstützt.");
+            }
+        }
+
+        var catalog = await _engine.RequestAsync("model/list", new JObject());
+        var selected = catalog["data"]?.FirstOrDefault(item => (string?)item["model"] == model);
+        if (selected == null || effort == null ||
+            selected["supportedReasoningEfforts"]?.Any(item => (string?)item["reasoningEffort"] == effort) != true)
+            throw new InvalidOperationException("Das Modell oder der Denkaufwand ist nicht verfügbar.");
+
+        await Task.WhenAll(SaveAsync("claude-model", new JValue(model)), SaveAsync("claude-effort", new JValue(effort)));
+        RefreshModels();
+        return new JObject { ["status"] = "ok" };
     }
 
     private void OnNotification(JObject message)
@@ -305,6 +339,7 @@ internal sealed class WebViewBridge : IDisposable
 
     private void RefreshModels()
     {
+        _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("user-saved-config") });
         _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("models", "list") });
         _post(new JObject { ["type"] = "claude-models-changed" });
     }
