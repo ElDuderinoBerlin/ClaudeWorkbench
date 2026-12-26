@@ -90,8 +90,6 @@ internal sealed class ClaudeEngine
                 return History();
             case "initialize":
                 return new JObject { ["protocolVersion"] = "1.0", ["serverCapabilities"] = new JObject(), ["userCapabilities"] = new JObject() };
-            case "account/read":
-                return new JObject { ["account"] = new JObject { ["type"] = "apiKey" }, ["requiresOpenaiAuth"] = false };
             case "config/read":
                 return new JObject { ["config"] = Config(), ["origins"] = new JObject(), ["layers"] = new JArray() };
             case "configRequirements/read":
