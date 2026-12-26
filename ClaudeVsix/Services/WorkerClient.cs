@@ -17,6 +17,7 @@ internal sealed class WorkerClient : IDisposable
 {
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JToken>> _pending = new();
     private readonly JObject _settings;
+    internal string? Workspace { get; set; }
     private readonly IProgress<JObject> _notifications;
     private readonly Process _worker;
     private readonly StreamWriter _input;
@@ -49,7 +50,7 @@ internal sealed class WorkerClient : IDisposable
         var message = new JObject
         {
             ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = args,
-            ["cwd"] = root, ["settings"] = new JObject(_settings.Properties().Where(p => p.Name == "language" || p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-quota" && p.Name != "claude-last-chat"))
+            ["cwd"] = root, ["workspace"] = Workspace, ["settings"] = new JObject(_settings.Properties().Where(p => p.Name == "language" || p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-quota" && !p.Name.StartsWith("claude-last-chat", StringComparison.Ordinal)))
         };
         var completion = new TaskCompletionSource<JToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = completion;

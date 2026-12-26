@@ -11,6 +11,7 @@ using ClaudeVsix.UI;
 using ClaudeWorkbench;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Shell.Events;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using Newtonsoft.Json;
@@ -99,6 +100,10 @@ public sealed partial class ChatControl : Grid, IDisposable
             {
                 _bridge = new WebViewBridge(Post, _store, state);
                 VSColorTheme.ThemeChanged += OnThemeChanged;
+                SolutionEvents.OnAfterOpenSolution += OnWorkspaceChanged;
+                SolutionEvents.OnAfterCloseSolution += OnWorkspaceChanged;
+                SolutionEvents.OnAfterOpenFolder += OnWorkspaceChanged;
+                SolutionEvents.OnAfterCloseFolder += OnWorkspaceChanged;
                 await _bridge.RestoreLastChatAsync();
                 if (_disposed || browser != _browser) return;
             }
@@ -195,6 +200,16 @@ public sealed partial class ChatControl : Grid, IDisposable
         }
     }
 
+    private void OnWorkspaceChanged(object? sender, EventArgs args)
+        => RefreshWorkspaceAsync().FileAndForget("ClaudeVsix/Workspace");
+
+    private async Task RefreshWorkspaceAsync()
+    {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        if (_disposed || _bridge == null || !await _bridge.RestoreLastChatAsync()) return;
+        if (!_disposed && _browser.CoreWebView2 is { } core) ReloadShell(core);
+    }
+
     private void OnThemeChanged(ThemeChangedEventArgs args)
     {
         PostThemeAsync().FileAndForget("ClaudeVsix/Theme");
@@ -219,14 +234,19 @@ public sealed partial class ChatControl : Grid, IDisposable
         if (_disposed || _browser.CoreWebView2 is not { } core) return;
         if ((string?)message["type"] == "claude-language-changed")
         {
-            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "ClaudeVsix", "WebView2", "shell", _id + ".html");
-            var root = Path.Combine(Path.GetDirectoryName(typeof(ChatControl).Assembly.Location)!, "UI", "Webview");
-            File.WriteAllText(path, CreateShell(root, _state!));
-            core.Reload();
+            ReloadShell(core);
             return;
         }
         core.PostWebMessageAsJson(message.ToString(Formatting.None));
+    }
+
+    private void ReloadShell(CoreWebView2 core)
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ClaudeVsix", "WebView2", "shell", _id + ".html");
+        var root = Path.Combine(Path.GetDirectoryName(typeof(ChatControl).Assembly.Location)!, "UI", "Webview");
+        File.WriteAllText(path, CreateShell(root, _state!));
+        core.Reload();
     }
 
     public void Dispose()
@@ -237,6 +257,10 @@ public sealed partial class ChatControl : Grid, IDisposable
         Unloaded -= OnUnloaded;
         PresentationSource.RemoveSourceChangedHandler(this, OnSourceChanged);
         VSColorTheme.ThemeChanged -= OnThemeChanged;
+        SolutionEvents.OnAfterOpenSolution -= OnWorkspaceChanged;
+        SolutionEvents.OnAfterCloseSolution -= OnWorkspaceChanged;
+        SolutionEvents.OnAfterOpenFolder -= OnWorkspaceChanged;
+        SolutionEvents.OnAfterCloseFolder -= OnWorkspaceChanged;
         DisposeDropTargets();
         _bridge?.Dispose();
         _browser.Dispose();

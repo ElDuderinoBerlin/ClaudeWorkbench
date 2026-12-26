@@ -24,7 +24,8 @@ internal sealed class WebViewBridge : IDisposable
     private readonly Action<JObject> _post;
     private readonly WebViewStateStore _store;
     private readonly JObject _state;
-    private readonly Func<string> _workspace;
+    private readonly SolutionContextService _context = new();
+    private string _workspaceDirectory = "";
     private readonly Func<string, JObject> _ideContext;
     private readonly Func<string, int?, int?, bool> _openFile;
     private readonly WorkerClient _engine;
@@ -46,14 +47,8 @@ internal sealed class WebViewBridge : IDisposable
 
     public WebViewBridge(Action<JObject> post, WebViewStateStore store, JObject state)
     {
-        var context = new SolutionContextService();
-        _workspace = () =>
-        {
-            ThreadHelper.ThrowIfNotOnUIThread();
-            return context.TryGetBestWorkspaceDirectory() ?? "";
-        };
-        _ideContext = context.BuildWebViewContext;
-        _openFile = context.OpenFileInVisualStudio;
+        _ideContext = _context.BuildWebViewContext;
+        _openFile = _context.OpenFileInVisualStudio;
         _post = post;
         _store = store;
         _state = state;
@@ -64,21 +59,37 @@ internal sealed class WebViewBridge : IDisposable
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             return ClaudeInlineDiffWindow.Open(patch, (file, reverse) =>
-                _git.ApplyFileReviewAsync(directory, file, reverse, context.HasUnsavedChangesAsync, CancellationToken.None));
+                _git.ApplyFileReviewAsync(directory, file, reverse, _context.HasUnsavedChangesAsync, CancellationToken.None));
         });
         _snapshots = new ClaudeShellTurnDiffs(_git, ShowDiffAsync);
         _engine = new WorkerClient(OnNotification, state);
         _modelSelection = new ClaudeModelSelection(state, store, () => _engine.RequestAsync("model/list", new JObject()));
     }
 
-    internal async Task RestoreLastChatAsync()
+    internal async Task<bool> RestoreLastChatAsync()
     {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        var solution = _context.TryGetSolutionPath();
+        _workspaceDirectory = _context.TryGetBestWorkspaceDirectory() ?? "";
+        return await RestoreWorkspaceAsync(solution ?? Root);
+    }
+
+    internal async Task<bool> RestoreWorkspaceAsync(string path)
+    {
+        var workspace = ClaudeWorkspace.Normalize(path);
+        if (string.Equals(_engine.Workspace, workspace, StringComparison.OrdinalIgnoreCase)) return false;
+        _engine.Workspace = workspace;
+        CurrentRoute = _chatRoute = "/";
         var items = await _engine.RequestAsync("history/list", new JObject());
-        var previous = (string?)_state[LastChatKey];
+        if (_engine.Workspace != workspace) return false;
+        var previous = (string?)_state[LastChatKeyFor(workspace)] ?? (string?)_state[LastChatKey];
         var chats = items.OfType<JObject>().Where(item => Guid.TryParse((string?)item["id"], out _)).ToList();
         var chat = chats.FirstOrDefault(item => (string?)item["id"] == previous) ?? chats.FirstOrDefault();
         if (chat != null) CurrentRoute = _chatRoute = "/local/" + (string)chat["id"]!;
+        return true;
     }
+
+    private static string LastChatKeyFor(string workspace) => LastChatKey + ":" + workspace.ToUpperInvariant();
 
     private string Root
     {
@@ -91,7 +102,7 @@ internal sealed class WebViewBridge : IDisposable
                     throw new DirectoryNotFoundException(ClaudeLanguage.T("checkDir"));
                 return configured!;
             }
-            return _workspace();
+            return _workspaceDirectory;
         }
     }
 
@@ -173,7 +184,7 @@ internal sealed class WebViewBridge : IDisposable
                     ["type"] = "claude-settings-state",
                     ["models"] = catalog["data"],
                     ["settings"] = new JObject(_state.Properties()
-                        .Where(p => (p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != QuotaKey && p.Name != LastChatKey) || p.Name == "openOnStartup"))
+                        .Where(p => (p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != QuotaKey && !p.Name.StartsWith(LastChatKey, StringComparison.Ordinal)) || p.Name == "openOnStartup"))
                 });
                 break;
             case "claude-settings-set":
@@ -334,12 +345,18 @@ internal sealed class WebViewBridge : IDisposable
 
         try
         {
+            var workspace = _engine.Workspace;
             var result = await _engine.RequestAsync(method, args, method == "thread/start" ? Root : "");
+            if (workspace != _engine.Workspace) return result;
             if (method is "thread/resume" or "turn/start" && (string?)args["threadId"] is { Length: > 0 } id)
             {
                 _chatRoute = "/local/" + Uri.EscapeDataString(id);
                 if (!CurrentRoute.StartsWith("/settings", StringComparison.Ordinal)) CurrentRoute = _chatRoute;
-                if ((string?)_state[LastChatKey] != id) await SaveAsync(LastChatKey, new JValue(id));
+                if (!string.IsNullOrEmpty(workspace))
+                {
+                    var key = LastChatKeyFor(workspace!);
+                    if ((string?)_state[key] != id) await SaveAsync(key, new JValue(id));
+                }
             }
             return result;
         }

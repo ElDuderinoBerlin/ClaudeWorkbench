@@ -131,4 +131,46 @@ if (blocks.Count != 3 || (string?)blocks[1]["type"] != "document" || (string?)bl
     || (string?)blocks[1]["source"]?["media_type"] != "application/pdf" || (string?)blocks[1]["source"]?["data"] != "JVBERi0xLjQ="
     || (string?)blocks[2]["type"] != "image")
     throw new Exception("Incorrect mixed PDF and image message");
-Console.WriteLine("Claude account, model, session, attachment and language checks passed");
+var engineType = Type.GetType("ClaudeWorker.ClaudeEngine, ClaudeWorker", true)!;
+var testDirectory = Directory.CreateTempSubdirectory("ClaudeWorkspace-");
+try
+{
+    var legacyId = Guid.NewGuid().ToString("D");
+    var file = Path.Combine(testDirectory.FullName, "threads.json");
+    File.WriteAllText(file, new JObject
+    {
+        [legacyId] = new JObject { ["id"] = legacyId, ["cwd"] = testDirectory.FullName, ["name"] = "Legacy" }
+    }.ToString());
+    var first = Path.Combine(testDirectory.FullName, "First.sln");
+    var second = Path.Combine(testDirectory.FullName, "Second.slnx");
+    var other = Path.Combine(testDirectory.FullName, "Other");
+    var modelService = Activator.CreateInstance(catalog, BindingFlags.Instance | BindingFlags.NonPublic, null,
+        [Activator.CreateInstance(account, true)], null)!;
+    object Open() => Activator.CreateInstance(engineType, (Action<JObject>)(_ => { }), modelService, testDirectory.FullName)!;
+    var engine = Open();
+    var requestThread = engineType.GetMethod("Request")!;
+    JToken Send(string method, string workspace, JObject? input = null)
+        => (JToken)requestThread.Invoke(engine, [method, input ?? new JObject(), testDirectory.FullName, new JObject(), workspace])!;
+    var id = (string)Send("thread/start", first)["thread"]!["id"]!;
+    Send("thread/name/set", first, new JObject { ["threadId"] = id, ["name"] = "First chat" });
+    engine = Open();
+    if (Send("history/list", first.ToUpperInvariant()).Count() != 2 || Send("history/list", second).Count() != 1
+        || Send("history/list", other).HasValues || Send("history/list", "").HasValues)
+        throw new Exception("Conversation history was not scoped to the current workspace");
+    if (Send("thread/list", first)["data"]!.Count() != 2 || Send("thread/list", second)["data"]!.Count() != 1)
+        throw new Exception("Thread list leaked another solution");
+    try
+    {
+        Send("thread/resume", second, new JObject { ["threadId"] = id });
+        throw new Exception("A chat from another solution was resumed");
+    }
+    catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { }
+    if ((string?)Send("thread/resume", first, new JObject { ["threadId"] = id })["thread"]?["id"] != id)
+        throw new Exception("The original chat could not be resumed");
+}
+finally
+{
+    File.Delete(Path.Combine(testDirectory.FullName, "threads.json"));
+    testDirectory.Delete();
+}
+Console.WriteLine("Claude account, model, session, attachment, workspace and language checks passed");

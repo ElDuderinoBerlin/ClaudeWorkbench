@@ -1,3 +1,4 @@
+using ClaudeWorkbench;
 using Newtonsoft.Json.Linq;
 
 namespace ClaudeWorker;
@@ -7,18 +8,19 @@ internal sealed class ClaudeEngine
     private readonly Action<JObject> _post;
     private readonly ClaudeModels _models;
     private readonly JObject _state;
+    private string? _workspace;
     private readonly object _sync = new();
     private readonly string _historyPath;
     private readonly Dictionary<string, Task> _running = new();
     private readonly JObject _threads;
     private readonly Dictionary<string, CancellationTokenSource> _active = new();
 
-    public ClaudeEngine(Action<JObject> post, ClaudeModels models)
+    public ClaudeEngine(Action<JObject> post, ClaudeModels models, string? directory = null)
     {
         _post = post;
         _models = models;
         _state = new JObject();
-        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix");
+        directory ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix");
         Directory.CreateDirectory(directory);
         _historyPath = Path.Combine(directory, "threads.json");
         _threads = File.Exists(_historyPath) ? JObject.Parse(File.ReadAllText(_historyPath)) : new JObject();
@@ -43,10 +45,17 @@ internal sealed class ClaudeEngine
         ["approvalPolicy"] = "on-request", ["sandbox"] = new JObject { ["type"] = Permission == "edit" ? "workspaceWrite" : "readOnly" }
     };
 
-    private JObject Thread(string id) => _threads[id] as JObject ?? throw new InvalidOperationException(ClaudeLanguage.T("sessionMissing"));
+    private JObject Thread(string id)
+    {
+        if (_threads[id] is JObject thread && ClaudeWorkspace.Matches(thread, _workspace)) return thread;
+        throw new InvalidOperationException(ClaudeLanguage.T("sessionMissing"));
+    }
 
-    private IEnumerable<JObject> Threads() => _threads.Properties().Select(item => (JObject)item.Value)
-        .Where(item => item["turns"]?.HasValues == true || !string.IsNullOrWhiteSpace((string?)item["name"]))
+    private IEnumerable<JObject> SavedThreads() => _threads.Properties().Select(item => (JObject)item.Value)
+        .Where(item => item["turns"]?.HasValues == true || !string.IsNullOrWhiteSpace((string?)item["name"]));
+
+    private IEnumerable<JObject> Threads() => SavedThreads()
+        .Where(item => ClaudeWorkspace.Matches(item, _workspace))
         .OrderByDescending(item => (long?)item["updatedAt"]);
 
     public JArray History() => new(Threads().Select(item => new JObject
@@ -56,10 +65,11 @@ internal sealed class ClaudeEngine
         ["updatedAt"] = item["updatedAt"]
     }));
 
-    public JToken Request(string method, JObject args, string root, JObject settings)
+    public JToken Request(string method, JObject args, string root, JObject settings, string? workspace)
     {
         lock (_sync)
         {
+            _workspace = workspace == null ? null : ClaudeWorkspace.Normalize(workspace);
             _state.RemoveAll();
             _state.Merge(settings);
             return Handle(method, args, root);
@@ -82,12 +92,12 @@ internal sealed class ClaudeEngine
             case "thread/list":
                 return new JObject { ["data"] = new JArray(Threads().Select(thread => Summary(thread))), ["nextCursor"] = null };
             case "thread/loaded/list":
-                return new JObject { ["data"] = new JArray(_active.Keys), ["nextCursor"] = null };
+                return new JObject { ["data"] = new JArray(_active.Keys.Where(key => ClaudeWorkspace.Matches((JObject)_threads[key]!, _workspace))), ["nextCursor"] = null };
             case "thread/start":
                 if (!Directory.Exists(root)) throw new InvalidOperationException(ClaudeLanguage.T("openWorkspace"));
                 var thread = new JObject
                 {
-                    ["id"] = Id(), ["preview"] = "", ["cwd"] = root, ["createdAt"] = Now(), ["updatedAt"] = Now(),
+                    ["id"] = Id(), ["preview"] = "", ["cwd"] = root, ["workspace"] = _workspace, ["createdAt"] = Now(), ["updatedAt"] = Now(),
                     ["status"] = new JObject { ["type"] = "idle" }, ["modelProvider"] = "anthropic", ["source"] = "vscode",
                     ["cliVersion"] = ClaudeVersion.Value, ["turns"] = new JArray(), ["ephemeral"] = false
                 };
@@ -242,7 +252,8 @@ internal sealed class ClaudeEngine
         try
         {
             var stored = File.Exists(_historyPath) ? JObject.Parse(File.ReadAllText(_historyPath)) : new JObject();
-            foreach (var thread in Threads())
+            // Another solution may have been opened while an earlier turn was running.
+            foreach (var thread in SavedThreads())
             {
                 var id = (string)thread["id"]!;
                 if ((long?)stored[id]?["updatedAt"] > (long?)thread["updatedAt"]) continue;

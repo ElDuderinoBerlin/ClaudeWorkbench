@@ -39,7 +39,7 @@ internal static class AppServerProcess
                     {
                         "account/read" => await account.ReadAsync(settings, refresh),
                         "model/list" => await models.ListAsync(settings),
-                        _ => engine.Request(method, args, (string?)request["cwd"] ?? "", settings)
+                        _ => engine.Request(method, args, (string?)request["cwd"] ?? "", settings, (string?)request["workspace"])
                     };
                 }
                 catch (Exception ex)
