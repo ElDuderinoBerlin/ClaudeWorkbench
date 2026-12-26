@@ -4,6 +4,7 @@
     const t = window.claudeText;
     const post = message => window.acquireVsCodeApi().postMessage(message);
     const fields = [
+        ['openOnStartup', t.startup, 'true', [['true', t.on], ['false', t.off]]],
         ['claude-model', t.defaultModel, 'sonnet', [
             ['sonnet', 'Claude Sonnet'], ['opus', 'Claude Opus'], ['haiku', 'Claude Haiku']
         ]],
@@ -47,7 +48,7 @@
             }
             input.value = initial;
             input.addEventListener('change', () => {
-                const value = key === 'claude-context' ? input.value === 'true' : input.value.trim();
+                const value = key === 'claude-context' || key === 'openOnStartup' ? input.value === 'true' : input.value.trim();
                 post({ type: 'claude-settings-set', key, value });
             });
             row.append(name, input);

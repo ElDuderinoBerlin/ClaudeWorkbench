@@ -4,6 +4,7 @@ using System.ComponentModel.Design;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Threading;
 using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
@@ -12,7 +13,8 @@ namespace ClaudeVsix;
 
 [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
 [InstalledProductRegistration("Claude Workbench for Visual Studio", "Claude Code chat", ClaudeVersion.Value)]
-[ProvideMenuResource("Menus.ctmenu", 4)]
+[ProvideAutoLoad(VSConstants.UICONTEXT.SolutionExists_string, PackageAutoLoadFlags.BackgroundLoad)]
+[ProvideMenuResource("Menus.ctmenu", 5)]
 [ProvideToolWindow(typeof(ClaudeToolWindow))]
 [ProvideToolWindow(typeof(UI.ClaudeInlineDiffWindow), MultiInstances = true, Transient = true)]
 [Guid("c8f0792b-cfd0-4bdb-a71d-4c4845e186a2")]
@@ -30,7 +32,8 @@ public sealed class ClaudePackage : AsyncPackage
     {
         await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
         _package = this;
-        ClaudeLanguage.Selected = ClaudeLanguage.Preference(await new Services.WebViewStateStore().GetSnapshotAsync());
+        var settings = await new Services.WebViewStateStore().GetSnapshotAsync();
+        ClaudeLanguage.Selected = ClaudeLanguage.Preference(settings);
         var commands = await GetServiceAsync(typeof(IMenuCommandService)) as OleMenuCommandService
             ?? throw new InvalidOperationException("Visual Studio menu service unavailable.");
         var id = new CommandID(new Guid("e38f0972-68b4-4c89-acaf-e02dd1645602"), 0x0100);
@@ -45,6 +48,13 @@ public sealed class ClaudePackage : AsyncPackage
         new ClaudeIdeCommands(this, commands, id.Guid);
         commands.AddCommand(new MenuCommand((_, _) =>
             JoinableTaskFactory.RunAsync(ShowWindowAsync).FileAndForget("ClaudeVsix/ShowWindow"), id));
+
+        if ((bool?)settings["openOnStartup"] != false)
+        {
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            cancellationToken.ThrowIfCancellationRequested();
+            await ShowWindowAsync();
+        }
     }
 
     internal async Task<ChatControl> ShowWindowAsync()

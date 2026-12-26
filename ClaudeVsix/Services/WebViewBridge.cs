@@ -157,13 +157,14 @@ internal sealed class WebViewBridge : IDisposable
                     ["type"] = "claude-settings-state",
                     ["models"] = catalog["data"],
                     ["settings"] = new JObject(_state.Properties()
-                        .Where(p => (p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != QuotaKey && p.Name != LastChatKey) || p.Name == "language"))
+                        .Where(p => (p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != QuotaKey && p.Name != LastChatKey) || p.Name == "openOnStartup"))
                 });
                 break;
             case "claude-settings-set":
-                if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "claude-context")
+                if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "claude-context" or "openOnStartup")
                 {
                     await SaveAsync(key, message["value"]);
+                    if (key == "openOnStartup") break;
                     if (key == "claude-executable") await PostAccountAsync(true);
                     _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("config") });
                     RefreshModels();
@@ -402,11 +403,13 @@ internal sealed class WebViewBridge : IDisposable
             case "get-configuration":
                 var values = new JObject
                 {
+                    ["openOnStartup"] = (bool?)_state["openOnStartup"] != false,
                     ["localeOverride"] = ClaudeLanguage.Preference(_state), ["composerEnterBehavior"] = _state["composerEnterBehavior"] ?? "enter",
                     ["followUpQueueMode"] = "queue", ["includeIdeContext"] = (bool?)_state["claude-context"] != false
                 };
                 return Task.FromResult<JToken>(new JObject { ["config"] = values, ["values"] = values });
             case "get-setting":
+                if (key == "openOnStartup") return Task.FromResult<JToken>(new JObject { ["value"] = (bool?)_state[key] != false });
                 if (key == "localeOverride") return Task.FromResult<JToken>(new JObject { ["value"] = ClaudeLanguage.Preference(_state) });
                 goto case "get-global-state";
             case "get-global-state":
