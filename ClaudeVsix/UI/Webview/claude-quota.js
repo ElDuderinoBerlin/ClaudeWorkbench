@@ -27,9 +27,9 @@
         .claude-quota button:focus-visible, button.claude-quota:focus-visible { outline:2px solid var(--vscode-focusBorder); }
         button.claude-quota { position:relative; display:grid; place-items:center; flex:0 0 32px;
             width:32px; height:32px; padding:0; }
-        .claude-quota-gauge { width:24px; height:24px; fill:none; shape-rendering:geometricPrecision; }
+        .claude-quota-gauge { width:26px; height:26px; fill:none; shape-rendering:geometricPrecision; }
         .claude-quota-track { stroke:var(--vscode-foreground); stroke-opacity:.25; }
-        .claude-quota-ring { stroke:var(--fill); }
+        .claude-quota-ring { stroke:var(--fill); stroke-linecap:round; }
         .claude-quota .outer { --fill:#e68762; }
         .claude-quota .inner { --fill:#75baf4; }
         .claude-quota-tip { position:fixed; z-index:2147483647;
@@ -40,6 +40,7 @@
             transform:rotate(45deg); background:inherit; border-bottom:1px solid var(--vscode-panel-border);
             border-right:1px solid var(--vscode-panel-border); }
 
+        .claude-quota-tip.below::after { top:-5px; bottom:auto; transform:rotate(225deg); }
         .claude-quota-tip .row { gap:8px; }
         .claude-quota-tip .row::before { content:""; flex:0 0 8px; height:8px; border-radius:50%; background:var(--fill); }
         .claude-quota-tip strong { margin-left:auto; font-variant-numeric:tabular-nums; }
@@ -119,7 +120,8 @@
     const svgNamespace = 'http://www.w3.org/2000/svg';
     const gauge = document.createElementNS(svgNamespace, 'svg');
     gauge.setAttribute('class', 'claude-quota-gauge');
-    gauge.setAttribute('viewBox', '0 0 24 24');
+    // Keep the 24px dial clear of the SVG viewport at fractional DPI scales.
+    gauge.setAttribute('viewBox', '-1 -1 26 26');
     gauge.setAttribute('aria-hidden', 'true');
     gauge.setAttribute('focusable', 'false');
     indicator.append(gauge);
@@ -155,7 +157,11 @@
         const center = bounds.left + bounds.width / 2;
         const left = Math.max(8, Math.min(center - tip.offsetWidth + 60, window.innerWidth - tip.offsetWidth - 8));
         tip.style.left = left + 'px';
-        tip.style.top = Math.max(8, bounds.top - tip.offsetHeight - 10) + 'px';
+        const above = bounds.top - tip.offsetHeight - 10;
+        const below = bounds.bottom + 10;
+        const placeBelow = above < 8 && below + tip.offsetHeight <= window.innerHeight - 8;
+        tip.classList.toggle('below', placeBelow);
+        tip.style.top = (placeBelow ? below : Math.max(8, above)) + 'px';
         tip.style.setProperty('--arrow', (center - left - 5) + 'px');
     }
 
@@ -209,6 +215,7 @@
             const { ring, value } = gauges[index];
             const used = data?.percent;
             value.textContent = used == null ? '–' : percent.format(used / 100);
+            ring.style.visibility = used > 0 ? 'visible' : 'hidden';
             ring.setAttribute('stroke-dasharray', (used ?? 0) + ' 100');
             return label + ' ' + value.textContent;
         });
