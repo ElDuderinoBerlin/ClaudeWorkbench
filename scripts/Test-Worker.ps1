@@ -134,7 +134,10 @@ try {
     $git = [Activator]::CreateInstance($gitType, $true)
     $diff = $gitType.GetMethod('GetCommandDiffAsync', [Reflection.BindingFlags]'Instance,NonPublic')
     $pr = $diff.Invoke($git, @($folder.FullName, $true, $false, [Threading.CancellationToken]::None)).GetAwaiter().GetResult()
-    if (!$pr.Contains('Basis main') -or !$pr.Contains('+changed independently')) { throw 'Missing pull request diff' }
+    $language = $gitType.Assembly.GetType('ClaudeWorkbench.ClaudeLanguage', $true)
+    $translate = $language.GetMethod('T', [Reflection.BindingFlags]'Static,NonPublic')
+    $label = $translate.Invoke($null, @('base', [object[]]@()))
+    if (!$pr.StartsWith("$label main`n") -or !$pr.Contains('+changed independently')) { throw 'Missing pull request diff' }
 }
 finally {
     if ($folder.FullName.StartsWith([IO.Path]::GetTempPath(), [StringComparison]::OrdinalIgnoreCase) -and $folder.Name.StartsWith('ClaudeWorkbench-test-')) {
