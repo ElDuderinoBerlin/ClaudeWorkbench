@@ -89,7 +89,7 @@ internal sealed class ClaudeEngine
                 {
                     ["id"] = Id(), ["preview"] = "", ["cwd"] = root, ["createdAt"] = Now(), ["updatedAt"] = Now(),
                     ["status"] = new JObject { ["type"] = "idle" }, ["modelProvider"] = "anthropic", ["source"] = "vscode",
-                    ["cliVersion"] = "0.1.0", ["turns"] = new JArray(), ["ephemeral"] = false
+                    ["cliVersion"] = ClaudeVersion.Value, ["turns"] = new JArray(), ["ephemeral"] = false
                 };
                 _threads[(string)thread["id"]!] = thread;
                 var start = Options();

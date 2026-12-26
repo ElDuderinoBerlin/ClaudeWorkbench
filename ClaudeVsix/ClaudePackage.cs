@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.Shell.Interop;
 namespace ClaudeVsix;
 
 [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-[InstalledProductRegistration("Claude Workbench for Visual Studio", "Claude Code chat", "0.1.0")]
+[InstalledProductRegistration("Claude Workbench for Visual Studio", "Claude Code chat", ClaudeVersion.Value)]
 [ProvideMenuResource("Menus.ctmenu", 4)]
 [ProvideToolWindow(typeof(ClaudeToolWindow))]
 [ProvideToolWindow(typeof(UI.ClaudeInlineDiffWindow), MultiInstances = true, Transient = true)]

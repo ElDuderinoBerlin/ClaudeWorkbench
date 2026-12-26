@@ -68,7 +68,7 @@ internal static class RuntimeDiagnostics
         {
             var path = ClaudeWorkerProcess.ExecutablePath;
             var version = File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).FileVersion : "–";
-            return $"Claude Workbench 0.1.0\nWorker {version}\nPID {_workerId?.ToString() ?? "–"}\n{path}\n\n"
+            return $"Claude Workbench {ClaudeVersion.Value}\nWorker {version}\nPID {_workerId?.ToString() ?? "–"}\n{path}\n\n"
                 + $"Claude Code\n{_executable ?? "Automatische Erkennung"}\n\n"
                 + $"Letzter Fehler\n{_failure ?? "–"}\n\nDiagnoseprotokoll\n{LogPath}";
         }

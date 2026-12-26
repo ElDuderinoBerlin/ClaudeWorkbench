@@ -87,9 +87,17 @@ dotnet run --file scripts/Test-Account.cs -c Release
 dotnet run --file scripts/Test-Quota.cs -c Release
 ```
 
-Die VSIX liegt unter `ClaudeVsix\bin\Release\Claude-Workbench-for-Visual-Studio-<VERSION>.vsix`. Der Dateiname enthält die Version aus `ClaudeVsix\source.extension.vsixmanifest`. Mit F5 startet das Debug-Projekt in der experimentellen Visual-Studio-Instanz.
+Die VSIX liegt unter `ClaudeVsix\bin\Release\Claude-Workbench-for-Visual-Studio-<VERSION>.vsix`. Der Dateiname enthält die vollständige Build-Version. Mit F5 startet das Debug-Projekt in der experimentellen Visual-Studio-Instanz.
 
-[GitHub Actions](.github/workflows/build.yml) prüft den Build und stellt die VSIX als Artefakt bereit. Ein Tag mit der passenden Manifestversion, etwa `v0.1.0`, löst eine GitHub-Veröffentlichung aus.
+[GitHub Actions](.github/workflows/build.yml) prüft den Build und stellt die VSIX als Artefakt bereit. Ein Tag mit der vollständigen Build-Version löst eine GitHub-Veröffentlichung aus.
+
+## Versionierung
+
+Die Version besteht aus Hauptversion, Nebenversion, Patch und Revision. Der Ausgangspunkt ist `1.1.0.8` mit acht erfolgreichen Builds bis einschließlich Commit `5b8c650`. Der erste Commit danach erhält `1.1.0.9`.
+
+Jeder weitere Commit auf `main` erhöht die Revision um eins. Ein Merge zählt als ein Commit auf der Hauptlinie. Wiederholte Builds desselben Commits behalten dieselbe Version. Der Build benötigt die Git-Historie bis zum Ausgangspunkt. GitHub Actions lädt dafür die vollständige Historie.
+
+`Directory.Build.targets` liest die Basisversion aus `ClaudeVsix\source.extension.vsixmanifest` und addiert die Anzahl der Commits auf der ersten Elternlinie seit dem Ausgangspunkt. Die berechnete Version steht im Paketmanifest, im Dateinamen, in den Assemblies und in der Diagnoseanzeige. Für eine Veröffentlichung muss der Tag genau dieser Version mit vorangestelltem `v` entsprechen.
 
 ## Herkunft
 

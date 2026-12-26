@@ -17,6 +17,8 @@ jobs:
       vsix-name: ${{ steps.verify.outputs.name }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -63,8 +65,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VSIX_NAME: ${{ needs.build.outputs.vsix-name }}
         run: |
-          [xml]$manifest = Get-Content ClaudeVsix/source.extension.vsixmanifest
-          if ($env:GITHUB_REF_NAME -ne "v$($manifest.PackageManifest.Metadata.Identity.Version)") {
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          if ($env:VSIX_NAME -ne "Claude-Workbench-for-Visual-Studio-$version.vsix") {
             throw 'Tag and VSIX version must match.'
           }
           gh release create $env:GITHUB_REF_NAME $env:VSIX_NAME --verify-tag --generate-notes

@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <Version>0.1.0</Version>
     <Company>Martin Martinsson</Company>
     <Product>Claude Workbench for Visual Studio</Product>
     <AssemblyTitle>Claude Workbench Worker</AssemblyTitle>

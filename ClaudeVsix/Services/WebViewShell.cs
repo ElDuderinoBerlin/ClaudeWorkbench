@@ -10,7 +10,7 @@ internal static class WebViewShell
     internal const string OfficialExtensionVersion = "26.5527.31454";
     // Keep the shell origin (and its persisted state) stable, but give each VSIX
     // version a fresh origin for the frozen, fixed-name asset chunks.
-    internal static readonly string AssetHostName = "claude-assets-v" + "0.1.0".Replace('.', '-') + ".local";
+    internal static readonly string AssetHostName = "claude-assets-v" + ClaudeVersion.Value.Replace('.', '-') + ".local";
     internal const string ShellHostName = "claude-shell.local";
 
     private static readonly Regex RelativeAssetRegex = new(

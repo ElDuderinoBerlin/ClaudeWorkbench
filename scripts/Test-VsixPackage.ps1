@@ -6,8 +6,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-[xml]$sourceManifest = Get-Content -Raw (Join-Path $root 'ClaudeVsix\source.extension.vsixmanifest')
-$version = $sourceManifest.PackageManifest.Metadata.Identity.Version
+$bin = Join-Path $root "ClaudeVsix\bin\$Configuration\net472"
+$version = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $bin 'ClaudeWorkbench.dll')).Version.ToString()
 $vsix = Join-Path $root "ClaudeVsix\bin\$Configuration\Claude-Workbench-for-Visual-Studio-$version.vsix"
 $archive = [IO.Compression.ZipFile]::OpenRead($vsix)
 try {
@@ -25,7 +25,7 @@ try {
     try { [xml]$manifest = $manifestReader.ReadToEnd() }
     finally { $manifestReader.Dispose() }
     if ($manifest.PackageManifest.Metadata.Identity.Version -ne $version) {
-        throw 'The packaged version differs from the source manifest'
+        throw 'The packaged version differs from the built assembly'
     }
     if ($manifest.PackageManifest.Metadata.Identity.Id -ne 'ElDuderinoBerlin.ClaudeWorkbench') {
         throw 'Unexpected VSIX identity'
@@ -41,7 +41,10 @@ try {
         $path = 'UI/Webview/webview/' + [IO.Path]::GetRelativePath($webview, $file.FullName).Replace('\', '/')
         if ($archive.GetEntry($path).Length -ne $file.Length) { throw "Missing or truncated webview asset: $path" }
     }
-    $worker = Join-Path $root "ClaudeVsix\bin\$Configuration\net472\claude-worker\ClaudeWorker.exe"
+    $worker = Join-Path $bin 'claude-worker\ClaudeWorker.exe'
+    if ((Get-Item $worker).VersionInfo.FileVersion -ne $version) {
+        throw 'The worker version differs from the VSIX version'
+    }
     if ($archive.GetEntry('claude-worker/ClaudeWorker.exe').Length -ne (Get-Item $worker).Length) {
         throw 'The packaged worker differs from the built worker'
     }

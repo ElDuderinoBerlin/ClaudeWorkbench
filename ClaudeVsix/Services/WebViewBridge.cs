@@ -369,7 +369,7 @@ internal sealed class WebViewBridge : IDisposable
                     ["labels"] = new JObject { [root] = Path.GetFileName(root) } });
             case "extension-info":
                 return Task.FromResult<JToken>(new JObject { ["appName"] = "Claude", ["displayName"] = "Claude Workbench", ["name"] = "Claude",
-                    ["version"] = "0.1.0", ["extensionVersion"] = "0.1.0", ["host"] = "visual-studio-2026" });
+                    ["version"] = ClaudeVersion.Value, ["extensionVersion"] = ClaudeVersion.Value, ["host"] = "visual-studio-2026" });
             case "codex-home":
                 var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
                 return Task.FromResult<JToken>(new JObject { ["path"] = home, ["codexHome"] = home });
