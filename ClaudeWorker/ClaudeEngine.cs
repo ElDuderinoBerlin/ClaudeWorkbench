@@ -62,6 +62,7 @@ internal sealed class ClaudeEngine
     private JObject Thread(string id) => _threads[id] as JObject ?? throw new InvalidOperationException("Claude-Sitzung nicht gefunden.");
 
     private IEnumerable<JObject> Threads() => _threads.Properties().Select(item => (JObject)item.Value)
+        .Where(item => item["turns"]?.HasValues == true || !string.IsNullOrWhiteSpace((string?)item["name"]))
         .OrderByDescending(item => (long?)item["updatedAt"]);
 
     public JArray History() => new(Threads().Select(item => new JObject
@@ -238,10 +239,11 @@ internal sealed class ClaudeEngine
         try
         {
             var stored = File.Exists(_historyPath) ? JObject.Parse(File.ReadAllText(_historyPath)) : new JObject();
-            foreach (var thread in _threads.Properties())
+            foreach (var thread in Threads())
             {
-                if ((long?)stored[thread.Name]?["updatedAt"] > (long?)thread.Value["updatedAt"]) continue;
-                stored[thread.Name] = thread.Value;
+                var id = (string)thread["id"]!;
+                if ((long?)stored[id]?["updatedAt"] > (long?)thread["updatedAt"]) continue;
+                stored[id] = thread;
             }
             File.WriteAllText(temp, stored.ToString(Newtonsoft.Json.Formatting.None));
             File.Move(temp, _historyPath, true);
