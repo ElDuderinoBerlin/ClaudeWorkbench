@@ -12,6 +12,12 @@ runtime; the bundled UI assets retain the upstream rendering structure. The
 Visual Studio host applies the active palette to both the root and nested
 Codex theme scopes, including after a live theme change.
 
+The offline host enables the bundled translations locally in `app-main`. The
+general settings and composer modules use the host's localized labels for
+Enter behavior, follow-ups and change review. Claude Code runs a separate
+process for each request. The composer routes its immediate follow-up action
+to the host, which interrupts the running process before sending the next turn.
+
 `codex-visual-studio-history-guard.js` is owned by this Visual Studio host and
 is intentionally not copied from the CyberVinci source. It adds bounded
 history controls and browser-native lazy rendering without changing the

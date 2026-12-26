@@ -8,22 +8,28 @@ Eigenständiges Add-in für Visual Studio 2022 und 2026 unter Windows x64. Claud
 
 1. [Claude Code installieren](https://code.claude.com/docs/en/setup) und mit `claude auth login` anmelden. Die Integration wurde mit Version 2.1.357 getestet.
 2. `Claude-Workbench-for-Visual-Studio-<VERSION>.vsix` installieren und Visual Studio starten.
-3. Eine Lösung, ein Projekt oder eine Datei öffnen. Unter **Ansicht → Claude Workbench** den Chat aufrufen.
-4. Über das Zahnrad unter **Allgemein → Claude Code** die Vorgaben einstellen.
+3. Eine Lösung öffnen. Claude Workbench öffnet sich standardmäßig automatisch. Über **Ansicht → Claude Workbench** lässt sich das Fenster jederzeit aufrufen.
+4. Über das Zahnrad unter **Allgemein** die Sprache, das Senden von Nachrichten und die Anzeige von Änderungen einstellen. Der Abschnitt **Claude Code** enthält die Modell- und CLI-Vorgaben.
 
 Claude Workbench prüft die Anmeldung über `claude auth status --json`. Bei fehlender oder abgelaufener Anmeldung startet **Anmelden** den CLI-Dialog. **Prüfen** liest den Status erneut ein. Die Kontingentanzeige zeigt den gemeldeten Tarif.
 
+## Chat fortsetzen
+
+Beim Öffnen stellt Claude Workbench den zuletzt geöffneten Chat aus der lokalen Historie wieder her. Fehlt dieser Eintrag, erscheint der zuletzt aktualisierte Chat. Ohne Verlauf öffnet sich ein neuer Chat. Beim Wiederherstellen wird keine Anfrage gesendet. Die nächste Nachricht verwendet den Arbeitsordner der Sitzung und setzt die Claude-Code-Sitzung fort, sofern eine Sitzungs-ID vorliegt.
+
+Unter **Allgemein → Claude Code → Claude Workbench beim Start öffnen** lässt sich das automatische Öffnen beim Laden einer Lösung deaktivieren. Beim manuellen Öffnen bleibt die Wiederherstellung aktiv.
+
 ## Kontextmenüs
 
-Im Editor öffnet **Edit with Claude Inline…** (Alt+7) eine Eingabe für die markierte Passage oder die aktuelle Zeile. Claude liefert eine Vorschau. Erst **Übernehmen** ersetzt den Text. Bei zwischenzeitlichen Änderungen muss der Vorschlag neu erstellt werden. **Add Selection to Claude** (Alt+K) fügt die Auswahl mit Dateipfad in den Chatentwurf ein.
+Im Editor öffnet **Mit Claude inline bearbeiten…** (Alt+7) eine Eingabe für die markierte Passage oder die aktuelle Zeile. Claude liefert eine Vorschau. Erst **Übernehmen** ersetzt den Text. Bei zwischenzeitlichen Änderungen muss der Vorschlag neu erstellt werden. **Auswahl zu Claude hinzufügen** (Alt+K) fügt die Auswahl mit Dateipfad in den Chatentwurf ein.
 
 Im Editor und im Projektmappen-Explorer bietet das Untermenü **Claude Workbench** folgende Aktionen.
 
-- **Add to Claude** ergänzt den Entwurf um die Auswahl oder die Datei- und Projektpfade.
-- **Explain**, **Write Unit Tests** und **Review** verwenden den gewählten Code oder die ausgewählten Elemente.
-- **Review Changes** prüft vorgemerkte und weitere Änderungen an versionierten Dateien.
-- **Suggest Commit Message** berücksichtigt zuerst die vorgemerkten Änderungen. Ist der Index leer, verwendet Claude die Änderungen im Arbeitsverzeichnis.
-- **Write Pull Request Description** vergleicht den aktuellen Branch mit dem ermittelten Basisbranch. Fehlt ein Branch-Diff, dienen lokale Änderungen als Grundlage.
+- **Zu Claude hinzufügen** ergänzt den Entwurf um die Auswahl oder die Datei- und Projektpfade.
+- **Erklären**, **Unit-Tests schreiben** und **Code prüfen** verwenden den gewählten Code oder die ausgewählten Elemente.
+- **Änderungen prüfen** prüft vorgemerkte und weitere Änderungen an versionierten Dateien.
+- **Commit-Nachricht vorschlagen** berücksichtigt zuerst die vorgemerkten Änderungen. Ist der Index leer, verwendet Claude die Änderungen im Arbeitsverzeichnis.
+- **Pull-Request-Beschreibung schreiben** vergleicht den aktuellen Branch mit dem ermittelten Basisbranch. Fehlt ein Branch-Diff, dienen lokale Änderungen als Grundlage.
 
 Die Analysebefehle starten bei leerer Eingabe eine Chat-Anfrage. Bei einem vorhandenen Entwurf ergänzen sie den Text zur Prüfung. Commit-Nachricht und Pull-Request-Beschreibung erscheinen als Vorschläge im Chat.
 
@@ -60,18 +66,24 @@ Claude Workbench aktualisiert die Werte mit den `rate_limit_event`-Ereignissen d
 | Einstellung | Verhalten |
 | --- | --- |
 | Standardmodell | Sonnet, Opus, Haiku und Fable, wenn Claude Code das Modell anbietet und der Tarif oder bestätigtes Nutzungsguthaben den Zugriff erlaubt. Das Modell lässt sich auch im Eingabefeld wählen. |
-| Denkaufwand | Niedrig, mittel oder hoch. |
+| Denkaufwand | Die Auswahl folgt dem Modellangebot der CLI. Je nach Modell stehen Niedrig, Mittel, Hoch, Sehr hoch und Maximal zur Verfügung. |
+| Nachricht senden | Enter sendet direkt. Bei mehrzeiligen Nachrichten kann Strg+Enter erforderlich sein. Die dritte Option verlangt immer Strg+Enter. |
+| Folgefragen | Die Warteschlange sendet nach Abschluss der laufenden Anfrage. **Abbrechen und neu senden** beendet den laufenden Prozess und startet anschließend die nächste Anfrage. |
+| Änderungsprüfung | Änderungen einer bearbeitenden Anfrage erscheinen im Chat oder im separaten Visual-Studio-Vergleichsfenster. Das separate Fenster ist die Voreinstellung. |
 | Dateizugriff | Nur lesen, planen oder bearbeiten. Standardmäßig ist nur Lesen aktiv. |
 | IDE-Kontext | Aktive Datei, Textauswahl und offene Tabs für den Chat bereitstellen. |
 | Maximale Schritte | CLI-Standard oder 5, 10, 25 beziehungsweise 50 Schritte je Anfrage. |
 | Arbeitsordner | Aktuelle Lösung oder explizit gewähltes Verzeichnis. |
 | Claude Code CLI | Automatische Erkennung oder vollständiger Pfad zu `claude.exe`. |
-| Sprache | Automatisch, Deutsch, Englisch, Spanisch, Französisch oder Portugiesisch. |
+| Sprache | Ein gemeinsamer Regler unter **Allgemein → Sprache** für Chat, Einstellungen, Kontingent, Menüs und Dialoge. Deutsch, Englisch, Spanisch, Französisch und Portugiesisch (Brasilien). Die automatische Auswahl folgt der Sprache der IDE und verwendet Englisch als Rückfall. |
+| Claude Workbench beim Start öffnen | Beim Laden einer Lösung den letzten Chat anzeigen. Standardmäßig aktiviert. |
 | Visual Studio | Tooltips, Folgevorschläge, optionale KI-Vorschläge und Diagnoseprotokolle. |
+
+Ein Modellwechsel im Chat oder in den Einstellungen gilt für die nächste Anfrage. Claude Workbench übergibt die Auswahl mit `--model` und `--effort` an die CLI. Bei einer bestehenden Sitzung kommt `--resume` hinzu. Die laufende Anfrage behält ihre ursprüngliche Auswahl.
 
 Die CLI läuft im eingeschränkten Modus. `Read`, `Glob` und `Grep` stehen für die Analyse bereit. Bei aktivierter Bearbeitung kommen `Edit` und `Write` hinzu. Shell-Befehle und MCP sind deaktiviert. KI-Folgevorschläge sind standardmäßig aus und erzeugen bei Aktivierung zusätzliche Modellanfragen. [Claude Code CLI-Referenz](https://code.claude.com/docs/en/cli-reference)
 
-Claude Workbench speichert Einstellungen und Chatverläufe lokal unter `%LOCALAPPDATA%\ClaudeVsix`. Claude Code verwaltet seine eigenen Sitzungstranskripte. **Ansicht → Claude Runtime Diagnostics** zeigt Worker-Version, PID, CLI-Pfad und den letzten Startfehler.
+Claude Workbench speichert Einstellungen und Chatverläufe lokal unter `%LOCALAPPDATA%\ClaudeVsix`. Claude Code verwaltet seine eigenen Sitzungstranskripte. **Ansicht → Claude-Laufzeitdiagnose** zeigt Worker-Version, PID, CLI-Pfad und den letzten Startfehler.
 
 ## Build und Prüfung
 
@@ -86,6 +98,8 @@ msbuild ClaudeWorkbench.sln /restore /p:Configuration=Release /p:RestoreLockedMo
 dotnet run --file scripts/Test-Account.cs -c Release
 dotnet run --file scripts/Test-Quota.cs -c Release
 ```
+
+Die Paketprüfung kontrolliert die Sprachdateien und die Registrierung der Fenster. Die Worker-Tests prüfen die Anmeldung, Modellverfügbarkeit, Denkstufen, Sitzungsargumente und die Vollständigkeit des Sprachkatalogs. Für einen Oberflächentest unter **Allgemein → Sprache** die fünf Sprachen nacheinander auswählen. Nach jedem Wechsel die Beschriftungen im Chat, in den Einstellungen und in der Kontingentanzeige prüfen. Anschließend einen älteren Chat öffnen und Visual Studio mit einer Lösung neu starten. Dieser Chat sollte wieder sichtbar sein.
 
 Die VSIX liegt unter `ClaudeVsix\bin\Release\Claude-Workbench-for-Visual-Studio-<VERSION>.vsix`. Der Dateiname enthält die vollständige Build-Version. Mit F5 startet das Debug-Projekt in der experimentellen Visual-Studio-Instanz.
 
