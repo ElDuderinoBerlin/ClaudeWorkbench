@@ -21,6 +21,17 @@ try {
     foreach ($path in $required) {
         if (!$archive.GetEntry($path)) { throw "Missing VSIX entry: $path" }
     }
+    # Visual Studio sizes the image in WPF units, which depend on the resolution in the PNG.
+    Add-Type -AssemblyName PresentationCore
+    $iconStream = $archive.GetEntry('Resources/MarketplaceIcon.png').Open()
+    try {
+        $icon = [Windows.Media.Imaging.BitmapFrame]::Create($iconStream,
+            [Windows.Media.Imaging.BitmapCreateOptions]::None, [Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
+        if ($icon.Width -ne 128 -or $icon.Height -ne 128) {
+            throw "Unexpected Marketplace icon size in WPF: $($icon.Width) x $($icon.Height)"
+        }
+    }
+    finally { $iconStream.Dispose() }
     $manifestReader = [IO.StreamReader]::new($archive.GetEntry('extension.vsixmanifest').Open())
     try { [xml]$manifest = $manifestReader.ReadToEnd() }
     finally { $manifestReader.Dispose() }
