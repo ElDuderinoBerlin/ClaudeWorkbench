@@ -28,6 +28,7 @@ internal sealed class WebViewBridge : IDisposable
     private readonly Func<string, JObject> _ideContext;
     private readonly Func<string, int?, int?, bool> _openFile;
     private readonly WorkerClient _engine;
+    private readonly ClaudeModelSelection _modelSelection;
     private string? _cliPath;
     internal string CurrentRoute { get; private set; } = "/";
     private string _chatRoute = "/";
@@ -67,6 +68,7 @@ internal sealed class WebViewBridge : IDisposable
         });
         _snapshots = new ClaudeShellTurnDiffs(_git, ShowDiffAsync);
         _engine = new WorkerClient(OnNotification, state);
+        _modelSelection = new ClaudeModelSelection(state, store, () => _engine.RequestAsync("model/list", new JObject()));
     }
 
     internal async Task RestoreLastChatAsync()
@@ -186,17 +188,15 @@ internal sealed class WebViewBridge : IDisposable
                 {
                     if (key == "claude-model" || key == "claude-effort")
                     {
-                        var model = key == "claude-model" ? message["value"] : _state["claude-model"] ?? "sonnet";
+                        var model = key == "claude-model" ? message["value"] : null;
                         var effort = key == "claude-model" ? message["effort"] : message["value"];
-                        await SaveModelSelectionAsync(new JObject { ["edits"] = new JArray(
-                            new JObject { ["keyPath"] = "model", ["value"] = model },
-                            new JObject { ["keyPath"] = "model_reasoning_effort", ["value"] = effort }) });
+                        await _modelSelection.SaveAsync((string?)model, (string?)effort);
+                        RefreshModels();
                         break;
                     }
                     await SaveAsync(key, message["value"]);
                     if (key == "openOnStartup") break;
                     if (key == "claude-executable") await PostAccountAsync(true);
-                    _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("config") });
                     RefreshModels();
                 }
                 break;
@@ -290,6 +290,11 @@ internal sealed class WebViewBridge : IDisposable
         else if (method == "thread/settings/update")
         {
             FullAccess.UpdateMode(args, _state);
+            if (args["model"] is { Type: JTokenType.String } || args["effort"] is { Type: JTokenType.String })
+            {
+                await _modelSelection.SaveAsync((string?)args["model"], (string?)args["effort"]);
+                RefreshModels();
+            }
         }
         else if (method == "thread/archive")
         {
@@ -297,6 +302,8 @@ internal sealed class WebViewBridge : IDisposable
         }
         if (method == "turn/steer") return await ReplaceTurnAsync(args);
         if (method == "config/batchWrite") return await SaveModelSelectionAsync(args);
+        if (method == "config/value/write" && (string?)args["keyPath"] is "model" or "model_reasoning_effort")
+            return await SaveModelSelectionAsync(new JObject { ["edits"] = new JArray(args.DeepClone()) });
         return await SendEngineRequestAsync(method, args);
     }
 
@@ -396,14 +403,7 @@ internal sealed class WebViewBridge : IDisposable
             }
         }
 
-        var catalog = await _engine.RequestAsync("model/list", new JObject());
-        var selected = catalog["data"]?.FirstOrDefault(item => (string?)item["model"] == model);
-        var supported = selected?["supportedReasoningEfforts"] as JArray;
-        if (supported?.Count == 0) effort = "";
-        if (supported == null || (supported.Count > 0 && !supported.Any(item => (string?)item["reasoningEffort"] == effort)))
-            throw new InvalidOperationException(ClaudeLanguage.T("invalidModel"));
-
-        await Task.WhenAll(SaveAsync("claude-model", new JValue(model)), SaveAsync("claude-effort", new JValue(effort)));
+        await _modelSelection.SaveAsync(model, effort);
         RefreshModels();
         return new JObject { ["status"] = "ok" };
     }
@@ -465,6 +465,7 @@ internal sealed class WebViewBridge : IDisposable
 
     private void RefreshModels()
     {
+        _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("config") });
         _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("user-saved-config") });
         _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("models", "list") });
         _post(new JObject { ["type"] = "claude-models-changed" });
@@ -538,10 +539,13 @@ internal sealed class WebViewBridge : IDisposable
                     ["openOnStartup"] = (bool?)_state["openOnStartup"] != false,
                     ["localeOverride"] = ClaudeLanguage.Preference(_state),
                     ["composerEnterBehavior"] = ComposerBehavior, ["reviewDelivery"] = ReviewDelivery,
-                    ["followUpQueueMode"] = FollowUpMode, ["includeIdeContext"] = (bool?)_state["claude-context"] != false
+                    ["followUpQueueMode"] = FollowUpMode, ["includeIdeContext"] = (bool?)_state["claude-context"] != false,
+                    ["showContextWindowUsage"] = (bool?)_state["showContextWindowUsage"] == true
                 };
                 return Task.FromResult<JToken>(new JObject { ["config"] = values, ["values"] = values });
             case "get-setting":
+                if (key == "includeIdeContext") return Task.FromResult<JToken>(new JObject { ["value"] = (bool?)_state["claude-context"] != false });
+                if (key == "showContextWindowUsage") return Task.FromResult<JToken>(new JObject { ["value"] = (bool?)_state[key] == true });
                 if (key == "followUpQueueMode") return Task.FromResult<JToken>(new JObject { ["value"] = FollowUpMode });
                 if (key == "reviewDelivery") return Task.FromResult<JToken>(new JObject { ["value"] = ReviewDelivery });
                 if (key == "composerEnterBehavior") return Task.FromResult<JToken>(new JObject { ["value"] = ComposerBehavior });
@@ -553,12 +557,18 @@ internal sealed class WebViewBridge : IDisposable
                 return Task.FromResult<JToken>(new JObject { ["value"] = _state[key] });
             case "set-setting":
                 if (key == "localeOverride") return SetLanguageAsync((string?)args["value"]);
+                if (key == "includeIdeContext") key = "claude-context";
+                if (key is "claude-context" or "showContextWindowUsage" or "openOnStartup")
+                {
+                    if (args["value"]?.Type != JTokenType.Boolean) throw new InvalidOperationException(ClaudeLanguage.T("unsupported"));
+                    return SaveSettingAsync(key, args["value"]);
+                }
                 if (key == "followUpQueueMode") return SetChoiceAsync(key, args["value"], "queue", "steer", "interrupt");
                 if (key == "reviewDelivery") return SetChoiceAsync(key, args["value"], "inline", "detached");
                 if (key == "composerEnterBehavior") return SetChoiceAsync(key, args["value"], "enter", "cmdIfMultiline", "ctrlEnter");
                 goto case "set-global-state";
             case "set-global-state":
-                if (!key.StartsWith("claude-", StringComparison.Ordinal)) SaveAsync(key, args["value"]).FileAndForget("ClaudeVsix/State");
+                if (!key.StartsWith("claude-", StringComparison.Ordinal)) return SaveSettingAsync(key, args["value"]);
                 return Task.FromResult<JToken>(new JObject { ["ok"] = true });
             case "list-pinned-threads":
                 return Task.FromResult<JToken>(new JObject { ["threadIds"] = _state["pinnedThreadIds"] ?? new JArray() });
@@ -603,6 +613,11 @@ internal sealed class WebViewBridge : IDisposable
     {
         if (value?.Type != JTokenType.String || !choices.Contains((string)value!))
             throw new InvalidOperationException(ClaudeLanguage.T("unsupported"));
+        return await SaveSettingAsync(key, value);
+    }
+
+    private async Task<JToken> SaveSettingAsync(string key, JToken? value)
+    {
         await SaveAsync(key, value);
         return new JObject { ["ok"] = true };
     }

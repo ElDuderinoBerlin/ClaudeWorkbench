@@ -66,6 +66,16 @@ internal sealed class WebViewStateStore
 
     private static bool IsValidZoom(double zoom) => zoom > 0 && !double.IsInfinity(zoom);
 
+    internal Task SetModelAsync(string model, string effort)
+    {
+        // Keep both keys in the same pending batch, even when the flush timer expires.
+        lock (_queueLock)
+        {
+            return Task.WhenAll(SetAsync("claude-model", new JValue(model)),
+                SetAsync("claude-effort", new JValue(effort)));
+        }
+    }
+
     public Task SetAsync(string key, JToken? value)
     {
         if (string.IsNullOrWhiteSpace(key)) return Task.CompletedTask;

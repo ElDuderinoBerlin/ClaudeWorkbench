@@ -63,6 +63,29 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     $bin = Join-Path $root "ClaudeVsix\bin\$Configuration\net472"
     [Reflection.Assembly]::LoadFrom((Join-Path $bin 'Newtonsoft.Json.dll')) | Out-Null
     $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $bin 'ClaudeWorkbench.dll'))
+    # Reopen an isolated settings store after a selection from the active chat.
+    $storeType = $assembly.GetType('ClaudeVsix.Services.WebViewStateStore', $true)
+    $storeCtor = $storeType.GetConstructor([Reflection.BindingFlags]'Instance,NonPublic', $null, [type[]]@([string]), $null)
+    [string]$settingsPath = Join-Path $directory 'settings.json'
+    $store = $storeCtor.Invoke(@($settingsPath))
+    $state = [Newtonsoft.Json.Linq.JObject]::Parse('{}')
+    $selectionType = $assembly.GetType('ClaudeVsix.Services.ClaudeModelSelection', $true)
+    $catalog = [Newtonsoft.Json.Linq.JObject]::Parse('{"data":[{"model":"opus","supportedReasoningEfforts":[{"reasoningEffort":"high"},{"reasoningEffort":"max"}],"defaultReasoningEffort":"high"},{"model":"sonnet","supportedReasoningEfforts":[{"reasoningEffort":"medium"}],"defaultReasoningEffort":"medium"}]}')
+    $listModels = [Func[Threading.Tasks.Task[Newtonsoft.Json.Linq.JToken]]]{ [Threading.Tasks.Task]::FromResult[Newtonsoft.Json.Linq.JToken]($catalog) }
+    $selection = $selectionType.GetConstructors([Reflection.BindingFlags]'Instance,NonPublic')[0].Invoke(@($state, $store, $listModels))
+    $save = $selectionType.GetMethod('SaveAsync', [Reflection.BindingFlags]'Instance,NonPublic')
+    $save.Invoke($selection, @('sonnet', 'medium')).GetAwaiter().GetResult() | Out-Null
+    $save.Invoke($selection, @('opus', 'high')).GetAwaiter().GetResult() | Out-Null
+    $save.Invoke($selection, @($null, 'max')).GetAwaiter().GetResult() | Out-Null
+    $restored = $storeCtor.Invoke(@($settingsPath))
+    $saved = $storeType.GetMethod('GetSnapshotAsync').Invoke($restored, @()).GetAwaiter().GetResult()
+    if ($saved['claude-model'].ToString() -ne 'opus' -or $saved['claude-effort'].ToString() -ne 'max') {
+        throw 'Model and reasoning effort were not restored together'
+    }
+    $rejected = $false
+    try { $save.Invoke($selection, @('sonnet', 'max')).GetAwaiter().GetResult() | Out-Null }
+    catch { $rejected = $_.Exception.GetBaseException() -is [InvalidOperationException] }
+    if (!$rejected -or $state['claude-model'].ToString() -ne 'opus') { throw 'Unsupported effort was saved' }
     $flags = [Reflection.BindingFlags]'Static,NonPublic'
     $accessType = $assembly.GetType('ClaudeVsix.Services.ClaudeFullAccess', $true)
     $access = [Activator]::CreateInstance($accessType, $true)

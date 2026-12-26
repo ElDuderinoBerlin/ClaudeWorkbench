@@ -95,7 +95,7 @@ Claude Workbench updates the display from `rate_limit_event` events during chat 
 | Open Claude Workbench on startup | Show the last chat when a solution loads. Enabled by default. |
 | Visual Studio | Configure tooltips, follow-up suggestions, optional AI-generated suggestions, and diagnostic logging. |
 
-Changing the model in the chat or settings takes effect on the next request. Claude Workbench passes the selection to the CLI with `--model` and `--effort`. For an existing session, it also passes `--resume`. The current request keeps its original settings.
+Claude Workbench saves the last model and reasoning effort selected in the chat or settings together. Both are restored when Visual Studio starts again. Changing either takes effect on the next request. Claude Workbench passes the selection to the CLI with `--model` and `--effort`. For an existing session, it also passes `--resume`. The current request keeps its original settings.
 
 Read only, Plan, and Read and edit use Claude Code’s restricted mode. Read only allows `Read`, `Glob`, and `Grep` in the workspace. Read and edit also allows `Edit` and `Write`.
 
