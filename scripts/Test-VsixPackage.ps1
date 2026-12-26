@@ -37,6 +37,11 @@ try {
         if (!$registration.Contains($component)) { throw "Missing registration: $component" }
     }
     $webview = Join-Path $root 'ClaudeVsix\UI\Webview\webview'
+    foreach ($locale in 'de-DE', 'es-ES', 'fr-FR', 'pt-BR') {
+        if (!(Get-ChildItem -LiteralPath (Join-Path $webview 'assets') -Filter "$locale-*.js" -File)) {
+            throw "Missing chat translation: $locale"
+        }
+    }
     foreach ($file in Get-ChildItem -LiteralPath $webview -File -Recurse) {
         $path = 'UI/Webview/webview/' + [IO.Path]::GetRelativePath($webview, $file.FullName).Replace('\', '/')
         if ($archive.GetEntry($path).Length -ne $file.Length) { throw "Missing or truncated webview asset: $path" }

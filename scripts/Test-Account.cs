@@ -62,4 +62,31 @@ foreach (var offered in new[] { false, true })
         || haiku["supportedReasoningEfforts"]!.Count() != 2 || (string?)haiku["defaultReasoningEffort"] != "medium")
         throw new Exception("Incorrect model-specific effort levels");
 }
-Console.WriteLine("Claude account and model checks passed");
+var language = Type.GetType("ClaudeWorkbench.ClaudeLanguage, ClaudeWorker", true)!;
+var strings = language.GetMethod("Strings", BindingFlags.Static | BindingFlags.NonPublic)!;
+var preference = language.GetMethod("Preference", BindingFlags.Static | BindingFlags.NonPublic)!;
+var client = Type.GetType("ClaudeWorker.ClaudeClient, ClaudeWorker", true)!;
+var arguments = client.GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic)!;
+var locales = new[] { "de-DE", "en-US", "es-ES", "fr-FR", "pt-BR" };
+var translations = locales.Select(locale => (JObject)strings.Invoke(null, [locale])!).ToArray();
+foreach (var entry in translations[0].Properties())
+{
+    if (translations.Any(map => string.IsNullOrWhiteSpace((string?)map[entry.Name])))
+        throw new Exception($"Missing translation for {entry.Name}");
+}
+foreach (var (key, value, expected) in new[] {
+    ("language", "de", "de-DE"), ("localeOverride", "fr_FR", "fr-FR"),
+    ("chatgpt.localeOverride", "pt-BR", "pt-BR"), ("language", "es", "es-ES"), ("language", "en", "en-US")
+})
+{
+    if ((string?)preference.Invoke(null, [new JObject { [key] = value }]) != expected)
+        throw new Exception($"Incorrect locale for {key}");
+}
+var session = Guid.NewGuid();
+foreach (var (model, effort) in new[] { ("sonnet", "medium"), ("opus", "xhigh"), ("haiku", "max") })
+{
+    var cli = (string)arguments.Invoke(null, [model, false, session, new JObject { ["claude-effort"] = effort }, false])!;
+    if (!cli.Contains($"--model {model}") || !cli.Contains($"--effort {effort}") || !cli.Contains($"--resume {session:D}"))
+        throw new Exception("The resumed session did not receive the selected model and effort");
+}
+Console.WriteLine("Claude account, model, session and language checks passed");
