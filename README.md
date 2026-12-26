@@ -17,7 +17,7 @@ Claude Workbench prüft die Anmeldung über `claude auth status --json`. Bei feh
 
 Im Editor öffnet **Edit with Claude Inline…** (Alt+7) eine Eingabe für die markierte Passage oder die aktuelle Zeile. Claude liefert eine Vorschau. Erst **Übernehmen** ersetzt den Text. Bei zwischenzeitlichen Änderungen muss der Vorschlag neu erstellt werden. **Add Selection to Claude** (Alt+K) fügt die Auswahl mit Dateipfad in den Chatentwurf ein.
 
-Im Editor und im Projektmappen-Explorer bietet das Untermenü **Claude** folgende Aktionen.
+Im Editor und im Projektmappen-Explorer bietet das Untermenü **Claude Workbench** folgende Aktionen.
 
 - **Add to Claude** ergänzt den Entwurf um die Auswahl oder die Datei- und Projektpfade.
 - **Explain**, **Write Unit Tests** und **Review** verwenden den gewählten Code oder die ausgewählten Elemente.

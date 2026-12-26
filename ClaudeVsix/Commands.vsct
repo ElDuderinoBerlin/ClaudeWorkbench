@@ -7,8 +7,8 @@
       <Menu guid="guidClaudeCommands" id="ClaudeMenu" priority="0x0200" type="Menu">
         <Parent guid="guidClaudeCommands" id="EditorGroup" />
         <Strings>
-          <ButtonText>Claude</ButtonText>
-          <CommandName>Claude.Menu</CommandName>
+          <ButtonText>Claude Workbench</ButtonText>
+          <MenuText>Claude Workbench</MenuText>
         </Strings>
       </Menu>
     </Menus>

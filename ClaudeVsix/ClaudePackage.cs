@@ -11,7 +11,7 @@ namespace ClaudeVsix;
 
 [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
 [InstalledProductRegistration("Claude Workbench for Visual Studio", "Claude Code chat", "0.1.0")]
-[ProvideMenuResource("Menus.ctmenu", 3)]
+[ProvideMenuResource("Menus.ctmenu", 4)]
 [ProvideToolWindow(typeof(ClaudeToolWindow))]
 [ProvideToolWindow(typeof(UI.ClaudeInlineDiffWindow), MultiInstances = true, Transient = true)]
 [Guid("c8f0792b-cfd0-4bdb-a71d-4c4845e186a2")]
