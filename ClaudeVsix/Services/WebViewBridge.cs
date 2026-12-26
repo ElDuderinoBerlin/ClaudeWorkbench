@@ -25,6 +25,7 @@ internal sealed class WebViewBridge : IDisposable
     private readonly Func<string, int?, int?, bool> _openFile;
     private readonly WorkerClient _engine;
     private string? _cliPath;
+    internal string CurrentRoute { get; private set; } = "/";
     private readonly Dictionary<string, CancellationTokenSource> _suggestions = new();
     private readonly ClaudeGitService _git = new();
     private readonly ClaudeDiffArtifactController _diffs;
@@ -114,7 +115,8 @@ internal sealed class WebViewBridge : IDisposable
             case "show-settings":
             case "navigate-in-new-editor-tab":
             case "navigate-to-route":
-                _post(new JObject { ["type"] = "navigate-to-route", ["path"] = message["path"] ?? (type == "show-settings" ? "/settings" : "/"), ["state"] = message["state"] });
+                CurrentRoute = (string?)message["path"] ?? (type == "show-settings" ? "/settings" : "/");
+                _post(new JObject { ["type"] = "navigate-to-route", ["path"] = CurrentRoute, ["state"] = message["state"] });
                 break;
             case "claude-auth-request":
                 await PostAccountAsync((bool?)message["refresh"] == true);
@@ -239,7 +241,10 @@ internal sealed class WebViewBridge : IDisposable
 
         try
         {
-            return await _engine.RequestAsync(method, args, method == "thread/start" ? Root : "");
+            var result = await _engine.RequestAsync(method, args, method == "thread/start" ? Root : "");
+            if (method is "thread/resume" or "turn/start" && (string?)args["threadId"] is { Length: > 0 } id)
+                CurrentRoute = "/local/" + Uri.EscapeDataString(id);
+            return result;
         }
         catch
         {

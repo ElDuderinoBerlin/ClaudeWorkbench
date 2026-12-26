@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using ClaudeVsix.Services;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Shell;
@@ -15,10 +16,16 @@ namespace ClaudeVsix;
 
 public sealed class ChatControl : Grid, IDisposable
 {
-    private readonly WebView2 _browser = new();
+    private WebView2 _browser = new();
     private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12) };
     private readonly WebViewStateStore _store = new();
-    private readonly string _id = Guid.NewGuid().ToString("N");
+    private string _id = Guid.NewGuid().ToString("N");
+    private IntPtr _rootHandle;
+    private IntPtr _nativeHandle;
+    private int _attachment;
+    private bool _initializing;
+    private JObject? _state;
+    private CoreWebView2Environment? _environment;
     private WebViewBridge? _bridge;
     private bool _disposed;
 
@@ -27,15 +34,50 @@ public sealed class ChatControl : Grid, IDisposable
         Children.Add(_browser);
         Children.Add(_error);
         Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+        PresentationSource.AddSourceChangedHandler(this, OnSourceChanged);
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnLoaded(object sender, RoutedEventArgs e) => ScheduleAttachment();
+
+    private void OnUnloaded(object sender, RoutedEventArgs e) => _attachment++;
+
+    private void OnSourceChanged(object sender, SourceChangedEventArgs e) => ScheduleAttachment();
+
+    private void ScheduleAttachment()
     {
-        Loaded -= OnLoaded;
-        InitializeAsync().FileAndForget("ClaudeVsix/WebView");
+        if (!_disposed) AttachAsync(++_attachment).FileAndForget("ClaudeVsix/WebView");
     }
 
-    private async Task InitializeAsync()
+    private async Task AttachAsync(int attachment)
+    {
+        // WPF can detach the pane briefly while moving it between Visual Studio windows.
+        await Task.Yield();
+        if (_disposed || !IsLoaded || attachment != _attachment) return;
+        var root = (PresentationSource.FromVisual(this) as HwndSource)?.Handle ?? IntPtr.Zero;
+        if (root == IntPtr.Zero) return;
+        var native = _browser.Handle;
+        var changed = _rootHandle != IntPtr.Zero && (_rootHandle != root ||
+            (_nativeHandle != IntPtr.Zero && native != IntPtr.Zero && _nativeHandle != native));
+        if (changed)
+        {
+            var previous = _browser;
+            _browser = new WebView2();
+            _id = Guid.NewGuid().ToString("N");
+            _initializing = false;
+            _nativeHandle = IntPtr.Zero;
+            Children.Remove(previous);
+            previous.Dispose();
+            Children.Insert(0, _browser);
+        }
+
+        _rootHandle = root;
+        if (_initializing || _browser.CoreWebView2 != null) return;
+        _initializing = true;
+        await InitializeAsync(_browser);
+    }
+
+    private async Task InitializeAsync(WebView2 browser)
     {
         try
         {
@@ -43,21 +85,26 @@ public sealed class ChatControl : Grid, IDisposable
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix", "WebView2");
             var shell = Path.Combine(data, "shell");
             Directory.CreateDirectory(shell);
-            var state = await _store.GetSnapshotAsync();
+            var state = _state ?? await _store.GetSnapshotAsync();
+            if (_disposed || browser != _browser) return;
+            _state = state;
+            _error.Text = "";
             var theme = VisualStudioTheme.Capture();
             var html = WebViewShell.Build(root, _id, (string?)state["language"] is { Length: > 0 } language ? language : System.Globalization.CultureInfo.CurrentUICulture.Name,
-                theme, diagnosticLoggingEnabled: (bool?)state["diagnostic-settings"] == true,
+                theme, initialRoute: _bridge?.CurrentRoute, diagnosticLoggingEnabled: (bool?)state["diagnostic-settings"] == true,
                 tooltipsEnabled: (bool?)state["tooltip-settings"] != false,
                 followUpSuggestionsEnabled: (bool?)state["follow-up-suggestions-settings"] != false,
                 aiFollowUpSuggestionsEnabled: (bool?)state["ai-follow-up-suggestions-settings"] == true);
             var file = _id + ".html";
             File.WriteAllText(Path.Combine(shell, file), html);
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: data);
-            if (_disposed) return;
-            await _browser.EnsureCoreWebView2Async(environment);
-            if (_disposed) return;
+            var environment = _environment ?? await CoreWebView2Environment.CreateAsync(userDataFolder: data);
+            if (_disposed || browser != _browser) return;
+            _environment = environment;
+            await browser.EnsureCoreWebView2Async(environment);
+            if (_disposed || browser != _browser) return;
+            _nativeHandle = browser.Handle;
 
-            var core = _browser.CoreWebView2;
+            var core = browser.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
@@ -66,14 +113,23 @@ public sealed class ChatControl : Grid, IDisposable
             core.NavigationStarting += (_, args) => args.Cancel = !IsShell(args.Uri);
             core.NewWindowRequested += (_, args) => args.Handled = true;
             core.WebMessageReceived += OnMessage;
-            _bridge = new WebViewBridge(Post, _store, state);
-            _browser.ZoomFactor = (double?)state[WebViewStateStore.ChatZoomFactorKey] ?? 1;
-            _browser.ZoomFactorChanged += (_, _) => _store.SetChatZoomFactorAsync(_browser.ZoomFactor).FileAndForget("ClaudeVsix/Zoom");
-            VSColorTheme.ThemeChanged += OnThemeChanged;
-            _browser.Source = new Uri($"https://{WebViewShell.ShellHostName}/{file}?webviewId={_id}");
+            if (_bridge == null)
+            {
+                _bridge = new WebViewBridge(Post, _store, state);
+                VSColorTheme.ThemeChanged += OnThemeChanged;
+            }
+            browser.ZoomFactor = (double?)state[WebViewStateStore.ChatZoomFactorKey] ?? 1;
+            browser.ZoomFactorChanged += (_, _) =>
+            {
+                if (_disposed || browser != _browser) return;
+                state[WebViewStateStore.ChatZoomFactorKey] = browser.ZoomFactor;
+                _store.SetChatZoomFactorAsync(browser.ZoomFactor).FileAndForget("ClaudeVsix/Zoom");
+            };
+            browser.Source = new Uri($"https://{WebViewShell.ShellHostName}/{file}?webviewId={_id}");
         }
         catch (Exception ex)
         {
+            if (_disposed || browser != _browser) return;
             RuntimeDiagnostics.Failed(ex);
             _error.Text = ex.Message;
         }
@@ -111,7 +167,11 @@ public sealed class ChatControl : Grid, IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
         _disposed = true;
+        Loaded -= OnLoaded;
+        Unloaded -= OnUnloaded;
+        PresentationSource.RemoveSourceChangedHandler(this, OnSourceChanged);
         VSColorTheme.ThemeChanged -= OnThemeChanged;
         _bridge?.Dispose();
         _browser.Dispose();
