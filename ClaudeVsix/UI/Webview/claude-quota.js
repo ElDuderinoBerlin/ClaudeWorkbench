@@ -27,11 +27,9 @@
         .claude-quota button:focus-visible, button.claude-quota:focus-visible { outline:2px solid var(--vscode-focusBorder); }
         button.claude-quota { position:relative; display:grid; place-items:center; flex:0 0 32px;
             width:32px; height:32px; padding:0; }
-        .claude-quota-ring { grid-area:1 / 1; height:24px; width:24px; border-radius:50%;
-            background:conic-gradient(var(--fill) var(--used),color-mix(in srgb,var(--vscode-foreground) 25%,transparent) 0);
-            mask:radial-gradient(circle,transparent 8.8px,black 9.2px,black 11.6px,transparent 12px); }
-        .claude-quota-ring.inner { width:14px; height:14px;
-            mask:radial-gradient(circle,transparent 4.3px,black 4.6px,black 6.6px,transparent 7px); }
+        .claude-quota-gauge { width:24px; height:24px; fill:none; shape-rendering:geometricPrecision; }
+        .claude-quota-track { stroke:var(--vscode-foreground); stroke-opacity:.25; }
+        .claude-quota-ring { stroke:var(--fill); }
         .claude-quota .outer { --fill:#e68762; }
         .claude-quota .inner { --fill:#75baf4; }
         .claude-quota-tip { position:fixed; z-index:2147483647;
@@ -118,19 +116,36 @@
         if (!dialog.open) dialog.showModal();
     };
     const indicator = button('', open, 'claude-quota');
+    const svgNamespace = 'http://www.w3.org/2000/svg';
+    const gauge = document.createElementNS(svgNamespace, 'svg');
+    gauge.setAttribute('class', 'claude-quota-gauge');
+    gauge.setAttribute('viewBox', '0 0 24 24');
+    gauge.setAttribute('aria-hidden', 'true');
+    gauge.setAttribute('focusable', 'false');
+    indicator.append(gauge);
+
     const tip = element('div', 'claude-quota claude-quota-tip');
     tip.hidden = true;
     tip.setAttribute('aria-hidden', 'true');
     const gauges = windows.map(([name]) => {
         const outer = name === 'five_hour';
         const position = outer ? 'outer' : 'inner';
-        const ring = element('span', 'claude-quota-ring ' + position);
+        const track = document.createElementNS(svgNamespace, 'circle');
+        track.setAttribute('cx', '12');
+        track.setAttribute('cy', '12');
+        track.setAttribute('r', outer ? '10.5' : '5.75');
+        track.setAttribute('stroke-width', outer ? '3' : '2.5');
+        track.setAttribute('class', 'claude-quota-track');
+        const ring = track.cloneNode(false);
+        ring.setAttribute('class', 'claude-quota-ring ' + position);
+        ring.setAttribute('pathLength', '100');
+        ring.setAttribute('transform', 'rotate(-90 12 12)');
+        gauge.append(track, ring);
         const row = element('span', 'row ' + position);
         const label = outer ? text('5 Stunden · außen', '5 hours · outer') : text('Woche · innen', 'Week · inner');
         const value = element('strong', '');
         row.append(element('span', '', label), value);
         tip.append(row);
-        indicator.append(ring);
         return { ring, value };
     });
     function showTip() {
@@ -194,7 +209,7 @@
             const { ring, value } = gauges[index];
             const used = data?.percent;
             value.textContent = used == null ? '–' : percent.format(used / 100);
-            ring.style.setProperty('--used', (used ?? 0) + '%');
+            ring.setAttribute('stroke-dasharray', (used ?? 0) + ' 100');
             return label + ' ' + value.textContent;
         });
         indicator.setAttribute('aria-label', [title, ...captions].join(' · '));
