@@ -17,6 +17,7 @@ namespace ClaudeVsix.Services;
 internal sealed class WebViewBridge : IDisposable
 {
     private const string RpcPrefix = "vscode://codex/";
+    private const string LastChatKey = "claude-last-chat";
     private const string QuotaKey = "claude-quota";
     private readonly Action<JObject> _post;
     private readonly WebViewStateStore _store;
@@ -60,6 +61,15 @@ internal sealed class WebViewBridge : IDisposable
         });
         _snapshots = new ClaudeShellTurnDiffs(_git, ShowDiffAsync);
         _engine = new WorkerClient(OnNotification, state);
+    }
+
+    internal async Task RestoreLastChatAsync()
+    {
+        var items = await _engine.RequestAsync("history/list", new JObject());
+        var previous = (string?)_state[LastChatKey];
+        var chats = items.OfType<JObject>().Where(item => Guid.TryParse((string?)item["id"], out _)).ToList();
+        var chat = chats.FirstOrDefault(item => (string?)item["id"] == previous) ?? chats.FirstOrDefault();
+        if (chat != null) CurrentRoute = "/local/" + (string)chat["id"]!;
     }
 
     private string Root
@@ -147,7 +157,7 @@ internal sealed class WebViewBridge : IDisposable
                     ["type"] = "claude-settings-state",
                     ["models"] = catalog["data"],
                     ["settings"] = new JObject(_state.Properties()
-                        .Where(p => (p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != QuotaKey) || p.Name == "language"))
+                        .Where(p => (p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != QuotaKey && p.Name != LastChatKey) || p.Name == "language"))
                 });
                 break;
             case "claude-settings-set":
@@ -254,7 +264,10 @@ internal sealed class WebViewBridge : IDisposable
         {
             var result = await _engine.RequestAsync(method, args, method == "thread/start" ? Root : "");
             if (method is "thread/resume" or "turn/start" && (string?)args["threadId"] is { Length: > 0 } id)
+            {
                 CurrentRoute = "/local/" + Uri.EscapeDataString(id);
+                if ((string?)_state[LastChatKey] != id) await SaveAsync(LastChatKey, new JValue(id));
+            }
             return result;
         }
         catch

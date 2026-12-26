@@ -91,6 +91,13 @@ public sealed class ChatControl : Grid, IDisposable
             if (_disposed || browser != _browser) return;
             _state = state;
             _error.Text = "";
+            if (_bridge == null)
+            {
+                _bridge = new WebViewBridge(Post, _store, state);
+                VSColorTheme.ThemeChanged += OnThemeChanged;
+                await _bridge.RestoreLastChatAsync();
+                if (_disposed || browser != _browser) return;
+            }
             var html = CreateShell(root, state);
             var file = _id + ".html";
             File.WriteAllText(Path.Combine(shell, file), html);
@@ -110,11 +117,6 @@ public sealed class ChatControl : Grid, IDisposable
             core.NavigationStarting += (_, args) => args.Cancel = !IsShell(args.Uri);
             core.NewWindowRequested += (_, args) => args.Handled = true;
             core.WebMessageReceived += OnMessage;
-            if (_bridge == null)
-            {
-                _bridge = new WebViewBridge(Post, _store, state);
-                VSColorTheme.ThemeChanged += OnThemeChanged;
-            }
             browser.ZoomFactor = (double?)state[WebViewStateStore.ChatZoomFactorKey] ?? 1;
             browser.ZoomFactorChanged += (_, _) =>
             {
