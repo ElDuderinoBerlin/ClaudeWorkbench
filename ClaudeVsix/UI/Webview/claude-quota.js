@@ -25,10 +25,26 @@
             border:0; border-radius:6px; padding:4px 7px; background:transparent; color:inherit; cursor:pointer; font:inherit; }
         .claude-quota button:hover, button.claude-quota:hover { background:var(--vscode-list-hoverBackground); }
         .claude-quota button:focus-visible, button.claude-quota:focus-visible { outline:2px solid var(--vscode-focusBorder); }
-        button.claude-quota { flex-shrink:0; padding:5px; gap:5px; color:var(--vscode-descriptionForeground); }
-        .claude-quota-ring { height:16px; width:16px; border-radius:50%;
-            background:conic-gradient(var(--fill) var(--used),var(--vscode-panel-border) 0);
-            mask:radial-gradient(circle,transparent 5px,black 6px); }
+        button.claude-quota { position:relative; display:grid; place-items:center; flex:0 0 32px;
+            width:32px; height:32px; padding:0; }
+        .claude-quota-ring { grid-area:1 / 1; height:24px; width:24px; border-radius:50%;
+            background:conic-gradient(var(--fill) var(--used),color-mix(in srgb,var(--vscode-foreground) 25%,transparent) 0);
+            mask:radial-gradient(circle,transparent 8.8px,black 9.2px,black 11.6px,transparent 12px); }
+        .claude-quota-ring.inner { width:14px; height:14px;
+            mask:radial-gradient(circle,transparent 4.3px,black 4.6px,black 6.6px,transparent 7px); }
+        .claude-quota .outer { --fill:#e68762; }
+        .claude-quota .inner { --fill:#75baf4; }
+        .claude-quota-tip { position:fixed; z-index:2147483647;
+            width:min(210px,calc(100vw - 24px)); padding:10px 12px; border:1px solid var(--vscode-panel-border);
+            border-radius:10px; background:var(--vscode-editorHoverWidget-background,var(--vscode-sideBar-background));
+            box-shadow:0 6px 16px #0005; line-height:21px; text-align:left; pointer-events:none; }
+        .claude-quota-tip::after { content:""; position:absolute; bottom:-5px; left:var(--arrow); width:9px; height:9px;
+            transform:rotate(45deg); background:inherit; border-bottom:1px solid var(--vscode-panel-border);
+            border-right:1px solid var(--vscode-panel-border); }
+
+        .claude-quota-tip .row { gap:8px; }
+        .claude-quota-tip .row::before { content:""; flex:0 0 8px; height:8px; border-radius:50%; background:var(--fill); }
+        .claude-quota-tip strong { margin-left:auto; font-variant-numeric:tabular-nums; }
         .claude-quota-warning { display:flex; gap:8px; align-items:center; padding:7px 10px; margin-bottom:5px;
             border:1px solid color-mix(in srgb,#d97757 35%,transparent); border-radius:12px;
             background:color-mix(in srgb,#d97757 12%,var(--vscode-sideBar-background)); }
@@ -51,7 +67,6 @@
         .claude-quota button.manage { color:var(--vscode-textLink-foreground); padding:4px 0; margin-top:8px; }
         .claude-quota-editor { position:relative; padding-right:40px !important; }
         .claude-quota-editor button.claude-quota { position:absolute; right:8px; top:0; }
-        .claude-quota-editor .claude-quota-value { display:none; }
         @media (max-width:380px) { .claude-quota-warning { gap:3px; padding:6px; } }
     `;
     document.head.append(style);
@@ -97,14 +112,46 @@
     });
 
     const open = () => {
+        tip.hidden = true;
         if (!dialog.isConnected) document.body.append(dialog);
         render();
         if (!dialog.open) dialog.showModal();
     };
     const indicator = button('', open, 'claude-quota');
-    const ring = element('span', 'claude-quota-ring');
-    const value = element('span', 'claude-quota-value');
-    indicator.append(ring, value);
+    const tip = element('div', 'claude-quota claude-quota-tip');
+    tip.hidden = true;
+    tip.setAttribute('aria-hidden', 'true');
+    const gauges = windows.map(([name]) => {
+        const outer = name === 'five_hour';
+        const position = outer ? 'outer' : 'inner';
+        const ring = element('span', 'claude-quota-ring ' + position);
+        const row = element('span', 'row ' + position);
+        const label = outer ? text('5 Stunden · außen', '5 hours · outer') : text('Woche · innen', 'Week · inner');
+        const value = element('strong', '');
+        row.append(element('span', '', label), value);
+        tip.append(row);
+        indicator.append(ring);
+        return { ring, value };
+    });
+    function showTip() {
+        if (!tip.isConnected) document.body.append(tip);
+        tip.hidden = false;
+        const bounds = indicator.getBoundingClientRect();
+        const center = bounds.left + bounds.width / 2;
+        const left = Math.max(8, Math.min(center - tip.offsetWidth + 60, window.innerWidth - tip.offsetWidth - 8));
+        tip.style.left = left + 'px';
+        tip.style.top = Math.max(8, bounds.top - tip.offsetHeight - 10) + 'px';
+        tip.style.setProperty('--arrow', (center - left - 5) + 'px');
+    }
+
+    const hideTip = () => { tip.hidden = true; };
+    indicator.addEventListener('mouseenter', showTip);
+    indicator.addEventListener('mouseleave', hideTip);
+    indicator.addEventListener('focus', showTip);
+    indicator.addEventListener('blur', hideTip);
+    indicator.addEventListener('keydown', event => { if (event.key === 'Escape') hideTip(); });
+    window.addEventListener('resize', hideTip);
+    window.addEventListener('scroll', hideTip, true);
     const warning = element('div', 'claude-quota claude-quota-warning');
     warning.setAttribute('role', 'status');
     const summary = element('span', '');
@@ -143,14 +190,14 @@
         const available = active.filter(item => item.data);
         const ordered = available.slice().sort((a, b) =>
             Number(!!b.urgent) - Number(!!a.urgent) || (b.data.percent ?? -1) - (a.data.percent ?? -1));
-        const first = ordered[0];
-        const shown = first?.data.percent;
-        const caption = shown == null ? '' : percent.format(shown / 100);
-        indicator.title = first ? [title, first.label, caption].filter(Boolean).join(' · ') : title;
-        indicator.setAttribute('aria-label', indicator.title);
-        value.textContent = caption;
-        ring.style.setProperty('--used', (shown ?? 0) + '%');
-        ring.style.setProperty('--fill', first?.urgent ? '#d97757' : 'var(--vscode-textLink-foreground)');
+        const captions = active.map(({ label, data }, index) => {
+            const { ring, value } = gauges[index];
+            const used = data?.percent;
+            value.textContent = used == null ? '–' : percent.format(used / 100);
+            ring.style.setProperty('--used', (used ?? 0) + '%');
+            return label + ' ' + value.textContent;
+        });
+        indicator.setAttribute('aria-label', [title, ...captions].join(' · '));
 
         const alert = ordered.find(item => item.urgent && !dismissed.has(item.name + ':' + item.data.resetsAt));
         warning.hidden = !alert;

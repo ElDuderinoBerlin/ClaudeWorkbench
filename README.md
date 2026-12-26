@@ -51,7 +51,7 @@ Für Schreibzugriffe startet der Host einen separaten Worker, der den Git-Arbeit
 
 ## Kontingent
 
-Der Ring neben dem Sendepfeil öffnet die Anzeige für das Fünf-Stunden- und das Wochenlimit. Sie zeigt die gemeldete Auslastung, die lokale Rücksetzzeit und den Zeitpunkt der letzten Aktualisierung. Bei einer Warnung von Claude Code oder ab 90 Prozent erscheint ein ausblendbarer Hinweis über dem Eingabefeld.
+Der äußere orange Ring zeigt das Fünf-Stunden-Limit, der innere blaue Ring das Wochenlimit. Beim Darüberfahren oder mit Tastaturfokus erscheinen beide Prozentwerte. Ein Klick öffnet die Details mit Rücksetzzeiten und dem Zeitpunkt der letzten Aktualisierung. Bei einer Warnung von Claude Code oder ab 90 Prozent erscheint ein ausblendbarer Hinweis über dem Eingabefeld.
 
 Claude Workbench aktualisiert die Werte mit den `rate_limit_event`-Ereignissen der laufenden Chat-Anfragen. Die zuletzt gemeldeten Werte bleiben bis zum Ablauf des jeweiligen Zeitfensters sichtbar. Fehlende Angaben erscheinen als Strich. Die Anzeige selbst löst keine Modellanfrage aus. [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/python)
 
