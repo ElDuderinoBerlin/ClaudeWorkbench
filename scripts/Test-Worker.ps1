@@ -63,6 +63,23 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     $bin = Join-Path $root "ClaudeVsix\bin\$Configuration\net472"
     [Reflection.Assembly]::LoadFrom((Join-Path $bin 'Newtonsoft.Json.dll')) | Out-Null
     $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $bin 'ClaudeWorkbench.dll'))
+    $flags = [Reflection.BindingFlags]'Static,NonPublic'
+    $drop = $assembly.GetType('ClaudeVsix.UI.ClaudeFileDrop', $true)
+    $files = $drop.GetMethod('ExistingFiles', $flags).Invoke($null, (, [string[]]@($file, $file, $directory)))
+    if ($files.Count -ne 1 -or $files[0] -ne $file) { throw 'Duplicate or non-file drop' }
+    $references = [Text.Encoding]::Unicode.GetBytes("one`0two`0`0")
+    $payload = [byte[]]::new(20 + $references.Length)
+    $payload[0] = 20
+    $payload[16] = 1
+    $references.CopyTo($payload, 20)
+    $items = $drop.GetMethod('ReadProjectReferences', $flags).Invoke($null, (, $payload))
+    if (($items -join ',') -ne 'one,two') { throw 'Solution Explorer reference parsing failed' }
+    $pickerType = $assembly.GetType('ClaudeVsix.Services.ClaudeFilePicker', $true)
+    $picker = [Activator]::CreateInstance($pickerType, $true)
+    $picked = $pickerType.GetMethod('Attach', [Reflection.BindingFlags]'Instance,NonPublic').Invoke($picker, @($file))
+    if ($picked.label.ToString() -ne 'sample.txt' -or $picked.fsPath.ToString() -ne $file -or $picked.path.ToString() -ne $file) {
+        throw 'Incorrect file picker response'
+    }
     $diffType = $assembly.GetType('ClaudeVsix.Services.ClaudeDiffArtifactController', $true)
     $parse = $diffType.GetMethod('Parse', [Reflection.BindingFlags]'Static,NonPublic')
     $changes = @($parse.Invoke($null, @($patch)))

@@ -89,4 +89,17 @@ foreach (var (model, effort) in new[] { ("sonnet", "medium"), ("opus", "xhigh"),
     if (!cli.Contains($"--model {model}") || !cli.Contains($"--effort {effort}") || !cli.Contains($"--resume {session:D}"))
         throw new Exception("The resumed session did not receive the selected model and effort");
 }
-Console.WriteLine("Claude account, model, session and language checks passed");
+var imageMessage = client.GetMethod("BuildImageMessage", BindingFlags.Static | BindingFlags.NonPublic)!;
+const string data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+var images = new JArray(new JObject { ["type"] = "image", ["url"] = "data:image/png;base64," + data });
+foreach (var prompt in new[] { "", "Describe the image" })
+{
+    var json = (string)imageMessage.Invoke(null, [prompt, images])!;
+    var message = JObject.Parse(json);
+    var content = (JArray)message["message"]!["content"]!;
+    if (!json.EndsWith("\n") || (string?)message["type"] != "user" || (string?)message["message"]?["role"] != "user"
+        || content.Count != (prompt.Length == 0 ? 1 : 2) || (string?)content.Last?["source"]?["media_type"] != "image/png"
+        || (string?)content.Last?["source"]?["data"] != data || (prompt.Length > 0 && (string?)content[0]["text"] != prompt))
+        throw new Exception("Incorrect Claude image message");
+}
+Console.WriteLine("Claude account, model, session, image and language checks passed");
