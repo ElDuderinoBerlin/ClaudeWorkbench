@@ -25,6 +25,18 @@
         ['claude-executable', 'Claude Code CLI', '', null, t.auto]
     ];
 
+    let models = [];
+
+    function updateEffort(modelId, selected) {
+        const input = document.getElementById('claude-effort');
+        const model = models.find(item => item.model === modelId);
+        if (!input || !model) return;
+        const levels = model.supportedReasoningEfforts;
+        input.replaceChildren(...levels.map(item => new Option(t[item.reasoningEffort], item.reasoningEffort)));
+        input.disabled = levels.length === 0;
+        input.value = levels.some(item => item.reasoningEffort === selected) ? selected : model.defaultReasoningEffort;
+    }
+
     function mount(group) {
         const heading = document.createElement('div');
         heading.className = 'codex-vs-diagnostics-heading';
@@ -49,6 +61,12 @@
             input.value = initial;
             input.addEventListener('change', () => {
                 const value = key === 'claude-context' || key === 'openOnStartup' ? input.value === 'true' : input.value.trim();
+                if (key === 'claude-model') {
+                    const effort = document.getElementById('claude-effort');
+                    updateEffort(value, effort.value);
+                    post({ type: 'claude-settings-set', key, value, effort: effort.value });
+                    return;
+                }
                 post({ type: 'claude-settings-set', key, value });
             });
             row.append(name, input);
@@ -68,8 +86,11 @@
             const input = document.getElementById(key);
             if (!input) continue;
             if (key === 'claude-model' && Array.isArray(event.detail.models)) {
+                models = event.detail.models;
                 input.replaceChildren(...event.detail.models.map(model => new Option(model.displayName, model.model)));
                 input.value = event.detail.models.find(model => model.isDefault)?.model ?? initial;
+            } else if (key === 'claude-effort') {
+                updateEffort(document.getElementById('claude-model').value, event.detail.settings[key] ?? initial);
             } else {
                 input.value = String(event.detail.settings[key] ?? initial);
             }

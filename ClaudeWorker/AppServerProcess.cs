@@ -29,6 +29,7 @@ internal static class AppServerProcess
                     var method = (string?)request["method"] ?? throw new InvalidDataException("Missing method");
                     var args = request["params"] as JObject ?? new JObject();
                     var settings = request["settings"] as JObject ?? new JObject();
+                    ClaudeLanguage.Selected = (string?)settings["language"];
                     var refresh = (bool?)args["refresh"] == true;
                     if (method == "account/read" && refresh) models.Invalidate();
                     if (method is "config/read" or "thread/start" or "thread/resume" or "thread/read" or "turn/start"

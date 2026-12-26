@@ -43,18 +43,23 @@ foreach (var (plan, tier, credits, expected) in new[]
 }
 if (!(bool)eligible.Invoke(null, [apiKey, false])! || (bool)eligible.Invoke(null, [Read("""{"loggedIn":false}"""), true])!)
     throw new Exception("Incorrect Fable access for API or signed-out account");
-var hasFable = catalog.GetMethod("HasFable", BindingFlags.Static | BindingFlags.NonPublic)!;
+
 var buildList = catalog.GetMethod("BuildList", BindingFlags.Static | BindingFlags.NonPublic)!;
 foreach (var offered in new[] { false, true })
 {
     var models = new JArray(new JObject { ["value"] = "sonnet" });
     if (offered) models.Add(new JObject { ["value"] = "fable" });
-    var message = new JObject { ["response"] = new JObject { ["response"] = new JObject { ["models"] = models } } };
-    var detected = (bool)hasFable.Invoke(null, [message])!;
-    var list = (JObject)buildList.Invoke(null, ["fable", detected, "high"])!;
+    models[0]!["supportedEffortLevels"] = new JArray("low", "medium", "high", "xhigh", "max", "invalid");
+    models.Add(new JObject { ["value"] = "haiku", ["supportedEffortLevels"] = new JArray("low", "medium") });
+    var list = (JObject)buildList.Invoke(null, ["fable", offered, "max", models])!;
     var choices = list["data"]!.Children<JObject>().ToList();
     if (choices.Any(item => (string?)item["model"] == "fable") != offered
         || (string?)choices.Single(item => (bool)item["isDefault"]!)["model"] != (offered ? "fable" : "sonnet"))
         throw new Exception("Incorrect Fable availability or default");
+    var sonnet = choices.Single(item => (string?)item["model"] == "sonnet");
+    var haiku = choices.Single(item => (string?)item["model"] == "haiku");
+    if (sonnet["supportedReasoningEfforts"]!.Count() != 5 || (string?)sonnet["defaultReasoningEffort"] != "max"
+        || haiku["supportedReasoningEfforts"]!.Count() != 2 || (string?)haiku["defaultReasoningEffort"] != "medium")
+        throw new Exception("Incorrect model-specific effort levels");
 }
 Console.WriteLine("Claude account and model checks passed");

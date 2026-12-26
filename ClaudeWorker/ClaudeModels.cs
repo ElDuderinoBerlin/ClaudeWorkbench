@@ -12,7 +12,7 @@ internal sealed class ClaudeModels
     private string? _creditExecutable;
     private DateTimeOffset _creditsCheckedAt;
     private DateTimeOffset _checkedAt;
-    private bool _offersFable;
+    private JArray? _offered;
 
     internal ClaudeModels(ClaudeAccount account) => _account = account;
 
@@ -49,41 +49,37 @@ internal sealed class ClaudeModels
     }
 
     internal async Task<JObject> ListAsync(JObject settings)
-        => BuildList((string?)settings["claude-model"], await IsFableAvailableAsync(settings),
-            (string?)settings["claude-effort"] ?? "medium");
+    {
+        var fable = await IsFableAvailableAsync(settings);
+        return BuildList((string?)settings["claude-model"], fable, (string?)settings["claude-effort"] ?? "medium", _offered);
+    }
 
     internal async Task<bool> IsFableAvailableAsync(JObject settings)
     {
         try
         {
             var executable = ClaudeClient.ResolveExecutable(settings);
-            var status = await _account.ReadAsync(settings, false);
-            bool creditsAvailable;
-            lock (_creditsLock)
-                creditsAvailable = HasCredits(executable);
-            if (!EligibleForFable(status, creditsAvailable))
-            {
-                _executable = null;
-                return false;
-            }
             if (executable != _executable || DateTimeOffset.UtcNow - _checkedAt > TimeSpan.FromMinutes(5))
             {
-                _offersFable = await OffersFableAsync(executable);
+                _offered = await ReadModelsAsync(executable);
                 _executable = executable;
                 _checkedAt = DateTimeOffset.UtcNow;
             }
+            if (_offered?.OfType<JObject>().Any(model => (string?)model["value"] == "fable") != true) return false;
+            var status = await _account.ReadAsync(settings, false);
+            lock (_creditsLock)
+                return EligibleForFable(status, HasCredits(executable));
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or JsonException
             or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             Invalidate();
-            _offersFable = false;
+            _offered = null;
+            return false;
         }
-
-        return _offersFable;
     }
 
-    private static async Task<bool> OffersFableAsync(string executable)
+    private static async Task<JArray> ReadModelsAsync(string executable)
     {
         var arguments = ClaudeClient.BuildArguments("default", false, null, new JObject(), suggestion: true)
             + " --input-format stream-json";
@@ -101,18 +97,13 @@ internal sealed class ClaudeModels
                 continue;
             process.StandardInput.Close();
             await process.WaitForExitAsync(timeout.Token);
-            return HasFable(message);
+            return message["response"]?["response"]?["models"] as JArray
+                ?? throw new InvalidDataException(ClaudeLanguage.T("models"));
         }
         throw new InvalidDataException(ClaudeLanguage.T("models"));
     }
 
-    internal static bool HasFable(JObject message)
-    {
-        var models = message["response"]?["response"]?["models"] as JArray;
-        return models?.OfType<JObject>().Any(model => (string?)model["value"] == "fable") == true;
-    }
-
-    internal static JObject BuildList(string? selected, bool offersFable, string effort)
+    internal static JObject BuildList(string? selected, bool offersFable, string effort, JArray? offered)
     {
         var aliases = new List<string> { "sonnet", "opus", "haiku" };
         if (offersFable) aliases.Add("fable");
@@ -121,13 +112,21 @@ internal sealed class ClaudeModels
         foreach (var model in aliases)
         {
             var name = char.ToUpperInvariant(model[0]) + model.Substring(1);
+            var info = offered?.OfType<JObject>().FirstOrDefault(item => (string?)item["value"] == model);
+            var supported = info?["supportedEffortLevels"] as JArray;
+            var levels = supported == null
+                ? new[] { "low", "medium", "high" }
+                : supported.Values<string>().OfType<string>()
+                    .Where(level => level is "low" or "medium" or "high" or "xhigh" or "max").Distinct().ToArray();
+            if ((bool?)info?["supportsEffort"] == false) levels = Array.Empty<string>();
+            var defaultLevel = levels.Contains(effort) ? effort : levels.Contains("medium") ? "medium" : levels.FirstOrDefault();
             models.Add(new JObject
             {
                 ["id"] = model, ["model"] = model, ["displayName"] = "Claude " + name,
                 ["description"] = "Claude " + name, ["hidden"] = false, ["isDefault"] = model == selected,
-                ["inputModalities"] = new JArray("text"), ["defaultReasoningEffort"] = effort,
-                ["supportedReasoningEfforts"] = new JArray(new[] { "low", "medium", "high" }.Select(level =>
-                    new JObject { ["reasoningEffort"] = level, ["description"] = level }))
+                ["inputModalities"] = new JArray("text"), ["defaultReasoningEffort"] = defaultLevel,
+                ["supportedReasoningEfforts"] = new JArray(levels.Select(level =>
+                    new JObject { ["reasoningEffort"] = level, ["description"] = ClaudeLanguage.T(level) }))
             });
         }
         return new JObject { ["data"] = models, ["nextCursor"] = null };

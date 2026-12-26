@@ -163,6 +163,15 @@ internal sealed class WebViewBridge : IDisposable
             case "claude-settings-set":
                 if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "claude-context" or "openOnStartup")
                 {
+                    if (key == "claude-model" || key == "claude-effort")
+                    {
+                        var model = key == "claude-model" ? message["value"] : _state["claude-model"] ?? "sonnet";
+                        var effort = key == "claude-model" ? message["effort"] : message["value"];
+                        await SaveModelSelectionAsync(new JObject { ["edits"] = new JArray(
+                            new JObject { ["keyPath"] = "model", ["value"] = model },
+                            new JObject { ["keyPath"] = "model_reasoning_effort", ["value"] = effort }) });
+                        break;
+                    }
                     await SaveAsync(key, message["value"]);
                     if (key == "openOnStartup") break;
                     if (key == "claude-executable") await PostAccountAsync(true);
@@ -302,8 +311,9 @@ internal sealed class WebViewBridge : IDisposable
 
         var catalog = await _engine.RequestAsync("model/list", new JObject());
         var selected = catalog["data"]?.FirstOrDefault(item => (string?)item["model"] == model);
-        if (selected == null || effort == null ||
-            selected["supportedReasoningEfforts"]?.Any(item => (string?)item["reasoningEffort"] == effort) != true)
+        var supported = selected?["supportedReasoningEfforts"] as JArray;
+        if (supported?.Count == 0) effort = "";
+        if (supported == null || (supported.Count > 0 && !supported.Any(item => (string?)item["reasoningEffort"] == effort)))
             throw new InvalidOperationException(ClaudeLanguage.T("invalidModel"));
 
         await Task.WhenAll(SaveAsync("claude-model", new JValue(model)), SaveAsync("claude-effort", new JValue(effort)));

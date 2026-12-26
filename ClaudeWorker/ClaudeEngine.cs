@@ -43,7 +43,7 @@ internal sealed class ClaudeEngine
         ["approvalPolicy"] = "on-request", ["sandbox"] = new JObject { ["type"] = Permission == "edit" ? "workspaceWrite" : "readOnly" }
     };
 
-    private JObject Thread(string id) => _threads[id] as JObject ?? throw new InvalidOperationException("Claude-Sitzung nicht gefunden.");
+    private JObject Thread(string id) => _threads[id] as JObject ?? throw new InvalidOperationException(ClaudeLanguage.T("sessionMissing"));
 
     private IEnumerable<JObject> Threads() => _threads.Properties().Select(item => (JObject)item.Value)
         .Where(item => item["turns"]?.HasValues == true || !string.IsNullOrWhiteSpace((string?)item["name"]))
@@ -62,7 +62,6 @@ internal sealed class ClaudeEngine
         {
             _state.RemoveAll();
             _state.Merge(settings);
-            ClaudeLanguage.Selected = (string?)settings["language"];
             return Handle(method, args, root);
         }
     }
