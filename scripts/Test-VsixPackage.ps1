@@ -6,7 +6,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$vsix = Join-Path $root "ClaudeVsix\bin\$Configuration\ClaudeWorkbench.vsix"
+[xml]$sourceManifest = Get-Content -Raw (Join-Path $root 'ClaudeVsix\source.extension.vsixmanifest')
+$version = $sourceManifest.PackageManifest.Metadata.Identity.Version
+$vsix = Join-Path $root "ClaudeVsix\bin\$Configuration\Claude-Workbench-for-Visual-Studio-$version.vsix"
 $archive = [IO.Compression.ZipFile]::OpenRead($vsix)
 try {
     $required = @(
@@ -22,6 +24,9 @@ try {
     $manifestReader = [IO.StreamReader]::new($archive.GetEntry('extension.vsixmanifest').Open())
     try { [xml]$manifest = $manifestReader.ReadToEnd() }
     finally { $manifestReader.Dispose() }
+    if ($manifest.PackageManifest.Metadata.Identity.Version -ne $version) {
+        throw 'The packaged version differs from the source manifest'
+    }
     if ($manifest.PackageManifest.Metadata.Identity.Id -ne 'ElDuderinoBerlin.ClaudeWorkbench') {
         throw 'Unexpected VSIX identity'
     }
@@ -40,6 +45,7 @@ try {
     if ($archive.GetEntry('claude-worker/ClaudeWorker.exe').Length -ne (Get-Item $worker).Length) {
         throw 'The packaged worker differs from the built worker'
     }
-    Write-Output "VSIX verified: $vsix"
+    Write-Host "VSIX verified: $vsix"
+    Write-Output $vsix
 }
 finally { $archive.Dispose() }

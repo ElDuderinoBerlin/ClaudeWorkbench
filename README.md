@@ -7,7 +7,7 @@ Eigenständiges Add-in für Visual Studio 2022 und 2026 unter Windows x64. Claud
 ## Installation
 
 1. [Claude Code installieren](https://code.claude.com/docs/en/setup) und mit `claude auth login` anmelden. Die Integration wurde mit Version 2.1.357 getestet.
-2. `ClaudeWorkbench.vsix` installieren und Visual Studio starten.
+2. `Claude-Workbench-for-Visual-Studio-<VERSION>.vsix` installieren und Visual Studio starten.
 3. Eine Lösung, ein Projekt oder eine Datei öffnen. Unter **Ansicht → Claude Workbench** den Chat aufrufen.
 4. Über das Zahnrad unter **Allgemein → Claude Code** die Vorgaben einstellen.
 
@@ -87,7 +87,7 @@ dotnet run --file scripts/Test-Account.cs -c Release
 dotnet run --file scripts/Test-Quota.cs -c Release
 ```
 
-Die VSIX liegt unter `ClaudeVsix\bin\Release\ClaudeWorkbench.vsix`. Mit F5 startet das Debug-Projekt in der experimentellen Visual-Studio-Instanz.
+Die VSIX liegt unter `ClaudeVsix\bin\Release\Claude-Workbench-for-Visual-Studio-<VERSION>.vsix`. Der Dateiname enthält die Version aus `ClaudeVsix\source.extension.vsixmanifest`. Mit F5 startet das Debug-Projekt in der experimentellen Visual-Studio-Instanz.
 
 [GitHub Actions](.github/workflows/build.yml) prüft den Build und stellt die VSIX als Artefakt bereit. Ein Tag mit der passenden Manifestversion, etwa `v0.1.0`, löst eine GitHub-Veröffentlichung aus.
 

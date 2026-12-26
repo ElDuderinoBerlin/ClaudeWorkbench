@@ -13,6 +13,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-2025-vs2026
+    outputs:
+      vsix-name: ${{ steps.verify.outputs.name }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -27,9 +29,12 @@ jobs:
           msbuild ClaudeWorkbench.sln /restore /p:Configuration=Release /p:RestoreLockedMode=true /p:DeployExtension=false /v:minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify the package, worker and Git snapshots
+        id: verify
         shell: pwsh
         run: |
-          ./scripts/Test-VsixPackage.ps1
+          $vsix = ./scripts/Test-VsixPackage.ps1
+          "path=$vsix" >> $env:GITHUB_OUTPUT
+          "name=$(Split-Path -Leaf $vsix)" >> $env:GITHUB_OUTPUT
           ./scripts/Test-Worker.ps1
           dotnet run --file scripts/Test-Account.cs -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -38,7 +43,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: ClaudeWorkbench
-          path: ClaudeVsix/bin/Release/ClaudeWorkbench.vsix
+          path: ${{ steps.verify.outputs.path }}
           if-no-files-found: error
 
   release:
@@ -56,9 +61,10 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          VSIX_NAME: ${{ needs.build.outputs.vsix-name }}
         run: |
           [xml]$manifest = Get-Content ClaudeVsix/source.extension.vsixmanifest
           if ($env:GITHUB_REF_NAME -ne "v$($manifest.PackageManifest.Metadata.Identity.Version)") {
             throw 'Tag and VSIX version must match.'
           }
-          gh release create $env:GITHUB_REF_NAME ClaudeWorkbench.vsix --verify-tag --generate-notes
+          gh release create $env:GITHUB_REF_NAME $env:VSIX_NAME --verify-tag --generate-notes

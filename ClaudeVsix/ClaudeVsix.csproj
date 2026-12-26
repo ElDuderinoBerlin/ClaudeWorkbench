@@ -1,8 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AssemblyName>ClaudeWorkbench</AssemblyName>
-    <TargetVsixContainer>$(MSBuildProjectDirectory)\bin\$(Configuration)\ClaudeWorkbench.vsix</TargetVsixContainer>
-    <TargetVsixContainerName>ClaudeWorkbench.vsix</TargetVsixContainerName>
     <Version>0.1.0</Version>
     <TargetFramework>net472</TargetFramework>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -43,6 +41,18 @@
     <Content Include="..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" IncludeInVSIX="true" />
     <None Include="source.extension.vsixmanifest" SubType="Designer" />
   </ItemGroup>
+
+  <Target Name="SetVersionedVsixPath" BeforeTargets="GetVsixSourceItems;CreateVsixContainer">
+    <XmlPeek XmlInputPath="source.extension.vsixmanifest"
+             Query="/*[local-name()='PackageManifest']/*[local-name()='Metadata']/*[local-name()='Identity']/@Version">
+      <Output TaskParameter="Result" PropertyName="VsixVersion" />
+    </XmlPeek>
+    <Error Condition="'$(VsixVersion)' == ''" Text="The VSIX manifest must specify an extension version." />
+    <PropertyGroup>
+      <TargetVsixContainerName>Claude-Workbench-for-Visual-Studio-$(VsixVersion).vsix</TargetVsixContainerName>
+      <TargetVsixContainer>$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetVsixContainerName)</TargetVsixContainer>
+    </PropertyGroup>
+  </Target>
 
   <Target Name="PublishClaudeWorker" BeforeTargets="GetVsixSourceItems">
     <PropertyGroup>
