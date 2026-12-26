@@ -37,6 +37,7 @@ jobs:
           $vsix = ./scripts/Test-VsixPackage.ps1
           "path=$vsix" >> $env:GITHUB_OUTPUT
           "name=$(Split-Path -Leaf $vsix)" >> $env:GITHUB_OUTPUT
+          ./scripts/Publish-Marketplace.ps1 -ValidateOnly
           ./scripts/Test-Worker.ps1
           dotnet run --file scripts/Test-Account.cs -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -49,24 +50,38 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
-    runs-on: windows-2025-vs2026
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: ClaudeWorkbench
-      - name: Publish the verified VSIX for the matching version
-        shell: pwsh
+      - name: Publish the verified VSIX
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           VSIX_NAME: ${{ needs.build.outputs.vsix-name }}
         run: |
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          if ($env:VSIX_NAME -ne "Claude-Workbench-for-Visual-Studio-$version.vsix") {
-            throw 'Tag and VSIX version must match.'
-          }
-          gh release create $env:GITHUB_REF_NAME $env:VSIX_NAME --verify-tag --generate-notes
+          set -euo pipefail
+          [[ "$VSIX_NAME" =~ ^Claude-Workbench-for-Visual-Studio-([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)\.vsix$ ]]
+          version="${BASH_REMATCH[1]}"
+          checksum="$(sha256sum "$VSIX_NAME" | cut -d' ' -f1)"
+          printf 'Claude Workbench for Visual Studio %s\n\nCommit %s\n\nSHA-256 `%s`\n' \
+            "$version" "$GITHUB_SHA" "$checksum" > release-notes.md
+          if [[ "$GITHUB_REF_TYPE" == 'tag' ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+            gh release create "$GITHUB_REF_NAME" "$VSIX_NAME" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --title "Claude Workbench $version" --notes-file release-notes.md --latest
+          else
+            tag="vsix-v$version-$GITHUB_RUN_ID"
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$tag" "$VSIX_NAME" --repo "$GITHUB_REPOSITORY" --clobber
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
+            else
+              gh release create "$tag" "$VSIX_NAME" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+                --title "Claude Workbench $version preview" --prerelease --notes-file release-notes.md
+            fi
+          fi
