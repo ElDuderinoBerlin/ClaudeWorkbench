@@ -33,7 +33,7 @@
         .claude-quota .outer { --fill:#e68762; }
         .claude-quota .inner { --fill:#75baf4; }
         .claude-quota-tip { position:fixed; z-index:2147483647;
-            width:min(210px,calc(100vw - 24px)); padding:10px 12px; border:1px solid var(--vscode-panel-border);
+            width:min(270px,calc(100vw - 24px)); padding:10px 12px; border:1px solid var(--vscode-panel-border);
             border-radius:10px; background:var(--vscode-editorHoverWidget-background,var(--vscode-sideBar-background));
             box-shadow:0 6px 16px #0005; line-height:21px; text-align:left; pointer-events:none; }
         .claude-quota-tip::after { content:""; position:absolute; bottom:-5px; left:var(--arrow); width:9px; height:9px;
@@ -129,7 +129,7 @@
     const tip = element('div', 'claude-quota claude-quota-tip');
     tip.hidden = true;
     tip.setAttribute('aria-hidden', 'true');
-    const gauges = windows.map(([name]) => {
+    const gauges = windows.map(([name, label]) => {
         const outer = name === 'five_hour';
         const position = outer ? 'outer' : 'inner';
         const track = document.createElementNS(svgNamespace, 'circle');
@@ -144,7 +144,6 @@
         ring.setAttribute('transform', 'rotate(-90 12 12)');
         gauge.append(track, ring);
         const row = element('span', 'row ' + position);
-        const label = outer ? text('5 Stunden · außen', '5 hours · outer') : text('Woche · innen', 'Week · inner');
         const value = element('strong', '');
         row.append(element('span', '', label), value);
         tip.append(row);
@@ -214,7 +213,7 @@
         const captions = active.map(({ label, data }, index) => {
             const { ring, value } = gauges[index];
             const used = data?.percent;
-            value.textContent = used == null ? '–' : percent.format(used / 100);
+            value.textContent = used == null ? '–' : percent.format(used / 100) + text(' verbraucht', ' used');
             ring.style.visibility = used > 0 ? 'visible' : 'hidden';
             ring.setAttribute('stroke-dasharray', (used ?? 0) + ' 100');
             return label + ' ' + value.textContent;
