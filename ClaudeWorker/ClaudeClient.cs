@@ -38,7 +38,7 @@ internal static class ClaudeClient
 
     internal static string BuildArguments(string model, bool allowEdits, Guid? session, JObject settings, bool suggestion = false)
     {
-        if (model is not ("default" or "sonnet" or "opus" or "haiku"))
+        if (model is not ("default" or "sonnet" or "opus" or "haiku" or "fable"))
         {
             throw new ArgumentException("Unbekanntes Modell.", nameof(model));
         }
@@ -63,17 +63,7 @@ internal static class ClaudeClient
     {
         cancellation.ThrowIfCancellationRequested();
         var executable = ResolveExecutable(settings);
-        var start = new ProcessStartInfo(executable, BuildArguments(model, allowEdits, session, settings, suggestion))
-        {
-            WorkingDirectory = directory,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Utf8,
-            StandardErrorEncoding = Utf8
-        };
+        var start = CreateStartInfo(executable, directory, BuildArguments(model, allowEdits, session, settings, suggestion));
 
         if (inlineEdit)
         {
@@ -156,7 +146,20 @@ internal static class ClaudeClient
         return reply;
     }
 
-    private static void Stop(Process process)
+    internal static ProcessStartInfo CreateStartInfo(string executable, string directory, string arguments)
+        => new(executable, arguments)
+        {
+            WorkingDirectory = directory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Utf8,
+            StandardErrorEncoding = Utf8
+        };
+
+    internal static void Stop(Process process)
     {
         try
         {

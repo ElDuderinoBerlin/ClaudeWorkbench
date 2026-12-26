@@ -25,4 +25,19 @@ foreach (var json in new[] {
     if ((bool?)status["loggedIn"] != false || status["account"]?.Type != JTokenType.Null)
         throw new Exception("Expired or missing login was accepted");
 }
-Console.WriteLine("Claude account checks passed");
+var catalog = Type.GetType("ClaudeWorker.ClaudeModels, ClaudeWorker", throwOnError: true)!;
+var hasFable = catalog.GetMethod("HasFable", BindingFlags.Static | BindingFlags.NonPublic)!;
+var buildList = catalog.GetMethod("BuildList", BindingFlags.Static | BindingFlags.NonPublic)!;
+foreach (var offered in new[] { false, true })
+{
+    var models = new JArray(new JObject { ["value"] = "sonnet" });
+    if (offered) models.Add(new JObject { ["value"] = "fable" });
+    var message = new JObject { ["response"] = new JObject { ["response"] = new JObject { ["models"] = models } } };
+    var detected = (bool)hasFable.Invoke(null, [message])!;
+    var list = (JObject)buildList.Invoke(null, ["fable", detected, "high"])!;
+    var choices = list["data"]!.Children<JObject>().ToList();
+    if (choices.Any(item => (string?)item["model"] == "fable") != offered
+        || (string?)choices.Single(item => (bool)item["isDefault"]!)["model"] != (offered ? "fable" : "sonnet"))
+        throw new Exception("Incorrect Fable availability or default");
+}
+Console.WriteLine("Claude account and model checks passed");

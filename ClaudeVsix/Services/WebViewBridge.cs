@@ -137,8 +137,14 @@ internal sealed class WebViewBridge : IDisposable
                 Process.Start(new ProcessStartInfo("https://claude.ai/settings/usage") { UseShellExecute = true });
                 break;
             case "claude-settings-request":
-                _post(new JObject { ["type"] = "claude-settings-state", ["settings"] = new JObject(_state.Properties()
-                    .Where(p => (p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != QuotaKey) || p.Name == "language")) });
+                var catalog = await _engine.RequestAsync("model/list", new JObject());
+                _post(new JObject
+                {
+                    ["type"] = "claude-settings-state",
+                    ["models"] = catalog["data"],
+                    ["settings"] = new JObject(_state.Properties()
+                        .Where(p => (p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != QuotaKey) || p.Name == "language"))
+                });
                 break;
             case "claude-settings-set":
                 if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "language" or "claude-context")
@@ -146,7 +152,7 @@ internal sealed class WebViewBridge : IDisposable
                     await SaveAsync(key, message["value"]);
                     if (key == "claude-executable") await PostAccountAsync(true);
                     _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("config") });
-                    _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("model/list") });
+                    _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("models", "list") });
                 }
                 break;
             case "recent-history-request":
@@ -289,6 +295,8 @@ internal sealed class WebViewBridge : IDisposable
             response["error"] = ex.Message;
         }
         _post(response);
+        if (refresh)
+            _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("models", "list") });
     }
 
     private void PostQuota()

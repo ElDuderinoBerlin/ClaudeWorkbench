@@ -66,7 +66,13 @@
         if (event.detail?.type !== 'claude-settings-state') return;
         for (const [key, , initial] of fields) {
             const input = document.getElementById(key);
-            if (input) input.value = String(event.detail.settings[key] ?? initial);
+            if (!input) continue;
+            if (key === 'claude-model' && Array.isArray(event.detail.models)) {
+                input.replaceChildren(...event.detail.models.map(model => new Option(model.displayName, model.model)));
+                input.value = event.detail.models.find(model => model.isDefault)?.model ?? initial;
+            } else {
+                input.value = String(event.detail.settings[key] ?? initial);
+            }
         }
     });
     window.claudeWorkbenchSettings = mount;

@@ -10,6 +10,7 @@ internal static class AppServerProcess
         Console.InputEncoding = new System.Text.UTF8Encoding(false);
         var engine = new ClaudeEngine(Post);
         var account = new ClaudeAccount();
+        var models = new ClaudeModels();
         try
         {
             Post(new JObject { ["jsonrpc"] = "2.0", ["method"] = "runtime/ready",
@@ -28,9 +29,14 @@ internal static class AppServerProcess
                     var method = (string?)request["method"] ?? throw new InvalidDataException("Missing method");
                     var args = request["params"] as JObject ?? new JObject();
                     var settings = request["settings"] as JObject ?? new JObject();
-                    response["result"] = method == "account/read"
-                        ? await account.ReadAsync(settings, (bool?)args["refresh"] == true)
-                        : engine.Request(method, args, (string?)request["cwd"] ?? "", settings);
+                    var refresh = (bool?)args["refresh"] == true;
+                    if (method == "account/read" && refresh) models.Invalidate();
+                    response["result"] = method switch
+                    {
+                        "account/read" => await account.ReadAsync(settings, refresh),
+                        "model/list" => await models.ListAsync(settings),
+                        _ => engine.Request(method, args, (string?)request["cwd"] ?? "", settings)
+                    };
                 }
                 catch (Exception ex)
                 {

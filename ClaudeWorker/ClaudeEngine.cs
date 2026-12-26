@@ -41,24 +41,6 @@ internal sealed class ClaudeEngine
         ["approvalPolicy"] = "on-request", ["sandbox"] = new JObject { ["type"] = Permission == "edit" ? "workspaceWrite" : "readOnly" }
     };
 
-    private JObject Models()
-    {
-        var models = new JArray();
-        foreach (var model in new[] { "sonnet", "opus", "haiku" })
-        {
-            var name = char.ToUpperInvariant(model[0]) + model.Substring(1);
-            models.Add(new JObject
-            {
-                ["id"] = model, ["model"] = model, ["displayName"] = "Claude " + name,
-                ["description"] = "Claude " + name, ["hidden"] = false, ["isDefault"] = model == Model,
-                ["inputModalities"] = new JArray("text"), ["defaultReasoningEffort"] = Effort,
-                ["supportedReasoningEfforts"] = new JArray(new[] { "low", "medium", "high" }.Select(level =>
-                    new JObject { ["reasoningEffort"] = level, ["description"] = level }))
-            });
-        }
-        return new JObject { ["data"] = models, ["nextCursor"] = null };
-    }
-
     private JObject Thread(string id) => _threads[id] as JObject ?? throw new InvalidOperationException("Claude-Sitzung nicht gefunden.");
 
     private IEnumerable<JObject> Threads() => _threads.Properties().Select(item => (JObject)item.Value)
@@ -95,8 +77,6 @@ internal sealed class ClaudeEngine
                 return new JObject { ["config"] = Config(), ["origins"] = new JObject(), ["layers"] = new JArray() };
             case "configRequirements/read":
                 return new JObject { ["requirements"] = null };
-            case "model/list":
-                return Models();
             case "thread/list":
                 return new JObject { ["data"] = new JArray(Threads().Select(thread => Summary(thread))), ["nextCursor"] = null };
             case "thread/loaded/list":
