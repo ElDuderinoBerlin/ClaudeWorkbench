@@ -2,13 +2,12 @@
 (function () {
     'use strict';
     const locale = document.documentElement.lang || 'en';
-    const de = locale.toLowerCase().startsWith('de');
-    const text = (german, english) => de ? german : english;
+    const t = window.claudeText;
     const windows = [
-        ['five_hour', text('5-Stunden-Limit', '5-hour limit')],
-        ['seven_day', text('Wochenlimit', 'Weekly limit')]
+        ['five_hour', t.fiveHour],
+        ['seven_day', t.weekly]
     ];
-    const title = text('Claude-Kontingent', 'Claude usage');
+    const title = t.usage;
     const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
     const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' });
     const dateTime = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -88,18 +87,18 @@
     dialog.setAttribute('aria-label', title);
     const header = element('div', 'row');
     const close = button('×', () => dialog.close(), 'close');
-    close.setAttribute('aria-label', text('Schließen', 'Close'));
+    close.setAttribute('aria-label', t.close);
     header.append(element('h2', '', title), close);
     const details = element('div', '');
-    const manage = button(text('Nutzung auf claude.ai verwalten', 'Manage usage on claude.ai'),
+    const manage = button(t.manage,
         () => post('claude-quota-open'), 'manage');
     const account = element('div', 'muted');
     const auth = element('div', 'claude-quota claude-quota-warning');
     auth.hidden = true;
     auth.setAttribute('role', 'status');
     const authMessage = element('span', '');
-    const login = button(text('Anmelden', 'Sign in'), () => post('claude-auth-login'));
-    const refresh = button(text('Prüfen', 'Check'), () =>
+    const login = button(t.login, () => post('claude-auth-login'));
+    const refresh = button(t.check, () =>
         window.acquireVsCodeApi().postMessage({ type: 'claude-auth-request', refresh: true }));
     auth.append(authMessage, login, refresh);
     dialog.append(header, account, details, manage);
@@ -179,10 +178,10 @@
         dismissed.add(warning.dataset.window);
         render();
     }, 'close');
-    dismiss.setAttribute('aria-label', text('Hinweis ausblenden', 'Dismiss warning'));
+    dismiss.setAttribute('aria-label', t.dismiss);
     const icon = element('span', 'claude-quota-icon', '⚠');
     icon.setAttribute('aria-hidden', 'true');
-    warning.append(icon, summary, button(text('Anzeigen', 'View usage'), open), dismiss);
+    warning.append(icon, summary, button(t.viewUsage, open), dismiss);
     warning.hidden = true;
 
     function resetText(name, data, now) {
@@ -192,9 +191,9 @@
         const time = (name === 'five_hour' ? clock : dateTime).format(reset);
         const days = Math.floor(minutes / 1440);
         const hours = Math.floor(minutes / 60) % 24;
-        const duration = days ? `${days} ${text('T', 'd')} ${hours} h` : hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
-        const prefix = name === 'five_hour' ? text('Rücksetzung um ', 'Resets at ') : text('Rücksetzung ', 'Resets ');
-        return prefix + time + ' · in ' + duration;
+        const duration = days ? `${days} ${t.days} ${hours} h` : hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+        const template = name === 'five_hour' ? t.resetTime : t.reset;
+        return template.replace('{0}', time).replace('{1}', duration);
     }
 
     function render() {
@@ -213,7 +212,7 @@
         const captions = active.map(({ label, data }, index) => {
             const { ring, value } = gauges[index];
             const used = data?.percent;
-            value.textContent = used == null ? '–' : percent.format(used / 100) + text(' verbraucht', ' used');
+            value.textContent = used == null ? '–' : t.used.replace('{0}', percent.format(used / 100));
             ring.style.visibility = used > 0 ? 'visible' : 'hidden';
             ring.setAttribute('stroke-dasharray', (used ?? 0) + ' 100');
             return label + ' ' + value.textContent;
@@ -224,7 +223,7 @@
         warning.hidden = !alert;
         if (alert) {
             warning.dataset.window = alert.name + ':' + alert.data.resetsAt;
-            const usage = alert.data.percent == null ? text('Limitwarnung', 'Limit warning') : percent.format(alert.data.percent / 100);
+            const usage = alert.data.percent == null ? t.limitWarning : percent.format(alert.data.percent / 100);
             summary.textContent = [alert.label + ' ' + usage, resetText(alert.name, alert.data, now)].filter(Boolean).join(' · ');
         }
         details.replaceChildren();
@@ -249,10 +248,10 @@
             details.append(section);
         }
         if (!available.length) {
-            details.append(element('div', 'muted', text('Claude Code meldet Kontingentdaten mit einer Chatantwort.', 'Claude Code reports usage with a chat response.')));
+            details.append(element('div', 'muted', t.usageMissing));
         } else {
             const latest = Math.max(...available.map(item => item.data.updatedAt));
-            details.append(element('div', 'muted', text('Stand ', 'Updated ') + dateTime.format(latest * 1000)));
+            details.append(element('div', 'muted', t.updated.replace('{0}', dateTime.format(latest * 1000))));
             const next = Math.min(...available.map(item => item.expiresAt * 1000 - now));
             timer = setTimeout(render, Math.min(60000, next));
         }
@@ -289,7 +288,7 @@
             const status = event.detail;
             auth.hidden = status.loggedIn === true;
             login.hidden = status.loggedIn !== false;
-            authMessage.textContent = status.error || text('Bei Claude Code anmelden', 'Sign in to Claude Code');
+            authMessage.textContent = status.error || t.signIn;
             const plan = status.account?.subscriptionType;
             account.textContent = status.loggedIn
                 ? (plan ? 'Claude ' + plan[0].toUpperCase() + plan.slice(1) : status.account.authMethod)

@@ -62,6 +62,7 @@ internal sealed class ClaudeEngine
         {
             _state.RemoveAll();
             _state.Merge(settings);
+            ClaudeLanguage.Selected = (string?)settings["language"];
             return Handle(method, args, root);
         }
     }
@@ -84,7 +85,7 @@ internal sealed class ClaudeEngine
             case "thread/loaded/list":
                 return new JObject { ["data"] = new JArray(_active.Keys), ["nextCursor"] = null };
             case "thread/start":
-                if (!Directory.Exists(root)) throw new InvalidOperationException("Öffne eine Lösung, ein Projekt oder eine Datei.");
+                if (!Directory.Exists(root)) throw new InvalidOperationException(ClaudeLanguage.T("openWorkspace"));
                 var thread = new JObject
                 {
                     ["id"] = Id(), ["preview"] = "", ["cwd"] = root, ["createdAt"] = Now(), ["updatedAt"] = Now(),
@@ -135,10 +136,10 @@ internal sealed class ClaudeEngine
     private JObject StartTurn(JObject thread, JObject args)
     {
         var id = (string)thread["id"]!;
-        if (_active.ContainsKey(id)) throw new InvalidOperationException("Diese Sitzung läuft bereits.");
+        if (_active.ContainsKey(id)) throw new InvalidOperationException(ClaudeLanguage.T("active"));
         var input = args["input"] as JArray ?? new JArray();
         var prompt = string.Join("\n", input.Select(item => (string?)item["text"]).Where(text => !string.IsNullOrWhiteSpace(text)));
-        if (prompt.Length == 0) throw new InvalidOperationException("Nachricht ist leer.");
+        if (prompt.Length == 0) throw new InvalidOperationException(ClaudeLanguage.T("empty"));
         var turn = new JObject { ["id"] = Id(), ["status"] = "inProgress", ["items"] = new JArray(), ["error"] = null, ["startedAt"] = Now() };
         var user = new JObject { ["id"] = Id(), ["type"] = "userMessage", ["content"] = input.DeepClone() };
         ((JArray)turn["items"]!).Add(user);

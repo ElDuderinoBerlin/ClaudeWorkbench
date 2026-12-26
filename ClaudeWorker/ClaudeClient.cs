@@ -24,7 +24,7 @@ internal static class ClaudeClient
             .Select(path => Path.Combine(path, "claude.exe"));
 
         return candidates.Concat(paths).FirstOrDefault(File.Exists)
-            ?? throw new FileNotFoundException("Claude Code fehlt. Installiere die CLI und melde dich mit „claude auth login“ an.");
+            ?? throw new FileNotFoundException(ClaudeLanguage.T("missingCli"));
     }
 
     internal static string ResolveExecutable(JObject settings)
@@ -32,7 +32,7 @@ internal static class ClaudeClient
         var executable = (string?)settings["claude-executable"];
         if (string.IsNullOrWhiteSpace(executable)) executable = FindExecutable();
         if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable) || !string.Equals(Path.GetFileName(executable), "claude.exe", StringComparison.OrdinalIgnoreCase))
-            throw new FileNotFoundException("Bitte den vollständigen Pfad zu claude.exe prüfen.");
+            throw new FileNotFoundException(ClaudeLanguage.T("path"));
         return executable;
     }
 
@@ -40,7 +40,7 @@ internal static class ClaudeClient
     {
         if (model is not ("default" or "sonnet" or "opus" or "haiku" or "fable"))
         {
-            throw new ArgumentException("Unbekanntes Modell.", nameof(model));
+            throw new ArgumentException(ClaudeLanguage.T("unknown"), nameof(model));
         }
 
         var tools = allowEdits ? "Read,Glob,Grep,Edit,Write" : "Read,Glob,Grep";
@@ -71,7 +71,7 @@ internal static class ClaudeClient
             start.Arguments += " --json-schema \"" + schema.Replace("\"", "\\\"") + "\"";
         }
 
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Claude Code konnte nicht starten.");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException(ClaudeLanguage.T("start"));
         using var registration = cancellation.Register(() => Stop(process));
         try
         {
@@ -88,7 +88,7 @@ internal static class ClaudeClient
             if (reply == null || process.ExitCode != 0)
             {
                 throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderr)
-                    ? $"Claude Code hat die Anfrage ohne Ergebnis beendet (Code {process.ExitCode})."
+                    ? ClaudeLanguage.T("exit", process.ExitCode)
                     : stderr.Trim());
             }
 
@@ -128,11 +128,11 @@ internal static class ClaudeClient
                     if ((bool?)message["is_error"] == true || (string?)message["subtype"] != "success")
                     {
                         var reason = result ?? message["errors"]?.FirstOrDefault()?.ToString();
-                        throw new InvalidOperationException(reason ?? "Claude Code konnte die Anfrage nicht abschließen.");
+                        throw new InvalidOperationException(reason ?? ClaudeLanguage.T("failed"));
                     }
                     if (!Guid.TryParse((string?)message["session_id"], out var id) || result == null)
                     {
-                        throw new InvalidDataException("Claude Code hat ein unvollständiges Ergebnis geliefert.");
+                        throw new InvalidDataException(ClaudeLanguage.T("incomplete"));
                     }
                     reply = new ClaudeReply(id, result, message["permission_denials"]?.HasValues == true)
                     {

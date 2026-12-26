@@ -1,4 +1,5 @@
 using System;
+using ClaudeWorkbench;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -69,8 +70,8 @@ internal static class RuntimeDiagnostics
             var path = ClaudeWorkerProcess.ExecutablePath;
             var version = File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).FileVersion : "–";
             return $"Claude Workbench {ClaudeVersion.Value}\nWorker {version}\nPID {_workerId?.ToString() ?? "–"}\n{path}\n\n"
-                + $"Claude Code\n{_executable ?? "Automatische Erkennung"}\n\n"
-                + $"Letzter Fehler\n{_failure ?? "–"}\n\nDiagnoseprotokoll\n{LogPath}";
+                + $"Claude Code\n{_executable ?? ClaudeLanguage.T("detection")}\n\n"
+                + $"{ClaudeLanguage.T("lastError")}\n{_failure ?? "–"}\n\n{ClaudeLanguage.T("log")}\n{LogPath}";
         }
     }
 }

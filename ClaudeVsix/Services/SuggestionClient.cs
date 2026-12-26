@@ -1,4 +1,5 @@
 using System;
+using ClaudeWorkbench;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -25,7 +26,7 @@ internal static class SuggestionClient
         var input = new JObject
         {
             ["context"] = context,
-            ["settings"] = new JObject(settings.Properties().Where(p => p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-quota"))
+            ["settings"] = new JObject(settings.Properties().Where(p => p.Name == "language" || p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-quota"))
         };
         using var process = Process.Start(start);
         if (process == null) return null;

@@ -1,4 +1,5 @@
 using System;
+using ClaudeWorkbench;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -26,8 +27,8 @@ internal sealed class InlineEdit
     private readonly TextBox _preview = new() { IsReadOnly = true, AcceptsReturn = true, MaxHeight = 320,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6) };
-    private readonly Button _submit = new() { Content = "Vorschlag erstellen", Padding = new Thickness(10, 4, 10, 4) };
-    private readonly Button _apply = new() { Content = "Übernehmen", Padding = new Thickness(10, 4, 10, 4), IsEnabled = false };
+    private readonly Button _submit = new() { Content = ClaudeLanguage.T("suggest"), Padding = new Thickness(10, 4, 10, 4) };
+    private readonly Button _apply = new() { Content = ClaudeLanguage.T("apply"), Padding = new Thickness(10, 4, 10, 4), IsEnabled = false };
     private readonly CancellationTokenSource _lifetime = new();
 
     internal static void Open(string root)
@@ -36,15 +37,15 @@ internal sealed class InlineEdit
         var components = Package.GetGlobalService(typeof(SComponentModel)) as IComponentModel;
         if (!SolutionContextService.TryGetActiveTextView(out var native) ||
             components?.GetService<IVsEditorAdaptersFactoryService>().GetWpfTextView(native!) is not { } view)
-            throw new InvalidOperationException("Öffne eine Textdatei im Editor.");
+            throw new InvalidOperationException(ClaudeLanguage.T("openText"));
 
         if (view.Selection.Mode != TextSelectionMode.Stream || view.Selection.SelectedSpans.Count > 1)
-            throw new InvalidOperationException("Wähle einen zusammenhängenden Textbereich aus.");
+            throw new InvalidOperationException(ClaudeLanguage.T("continuous"));
         var span = view.Selection.IsEmpty
             ? view.Caret.Position.BufferPosition.GetContainingLine().Extent
             : view.Selection.StreamSelectionSpan.SnapshotSpan;
-        if (span.Length > 64000) throw new InvalidOperationException("Wähle höchstens 64.000 Zeichen aus.");
-        if (view.TextBuffer.IsReadOnly(span.Span)) throw new InvalidOperationException("Der Textbereich ist schreibgeschützt.");
+        if (span.Length > 64000) throw new InvalidOperationException(ClaudeLanguage.T("maxSelection"));
+        if (view.TextBuffer.IsReadOnly(span.Span)) throw new InvalidOperationException(ClaudeLanguage.T("readonly"));
         new InlineEdit(view, span, root).Show();
     }
 
@@ -58,7 +59,7 @@ internal sealed class InlineEdit
     private void Show()
     {
         var panel = new StackPanel();
-        panel.Children.Add(new TextBlock { Text = "Was soll Claude ändern?", Margin = new Thickness(0, 0, 0, 6) });
+        panel.Children.Add(new TextBlock { Text = ClaudeLanguage.T("whatChange"), Margin = new Thickness(0, 0, 0, 6) });
         panel.Children.Add(_instruction);
         panel.Children.Add(_status);
         _preview.Visibility = Visibility.Collapsed;
@@ -67,7 +68,7 @@ internal sealed class InlineEdit
         buttons.Children.Add(_submit);
         _apply.Margin = new Thickness(6, 0, 6, 0);
         buttons.Children.Add(_apply);
-        var cancel = new Button { Content = "Abbrechen", Padding = new Thickness(10, 4, 10, 4) };
+        var cancel = new Button { Content = ClaudeLanguage.T("cancel"), Padding = new Thickness(10, 4, 10, 4) };
         buttons.Children.Add(cancel);
         panel.Children.Add(buttons);
 
@@ -115,7 +116,7 @@ internal sealed class InlineEdit
         if (instruction.Length == 0 || !_submit.IsEnabled) return;
         _submit.IsEnabled = _instruction.IsEnabled = _apply.IsEnabled = false;
         _preview.Visibility = Visibility.Collapsed;
-        _status.Text = "Claude erstellt einen Vorschlag …";
+        _status.Text = ClaudeLanguage.T("generating");
         var token = _lifetime.Token;
         try
         {
@@ -125,11 +126,11 @@ internal sealed class InlineEdit
                 ["language"] = _view.TextBuffer.ContentType.TypeName };
             var result = await SuggestionClient.RunAsync(_root, ClaudeWorkerProcess.InlineEditMode, context, settings, token);
             token.ThrowIfCancellationRequested();
-            if (result == null) throw new InvalidOperationException("Claude konnte keinen Änderungsvorschlag erstellen.");
+            if (result == null) throw new InvalidOperationException(ClaudeLanguage.T("noSuggestion"));
             var lineBreak = _span.Start.GetContainingLine().GetLineBreakText();
             _preview.Text = lineBreak.Length == 0 ? result : result.Replace("\r\n", "\n").Replace("\n", lineBreak);
             _preview.Visibility = Visibility.Visible;
-            _status.Text = "Vorschau der Ersetzung";
+            _status.Text = ClaudeLanguage.T("preview");
             _apply.IsEnabled = true;
         }
         catch (Exception) when (token.IsCancellationRequested) { }
@@ -144,7 +145,7 @@ internal sealed class InlineEdit
     {
         if (_view.IsClosed || _view.TextBuffer.CurrentSnapshot != _span.Snapshot || _view.TextBuffer.IsReadOnly(_span.Span))
         {
-            _status.Text = "Der Text hat sich geändert. Starte die Bearbeitung erneut.";
+            _status.Text = ClaudeLanguage.T("changed");
             _apply.IsEnabled = false;
             return;
         }

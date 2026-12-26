@@ -1,4 +1,5 @@
 using System;
+using ClaudeWorkbench;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -102,7 +103,7 @@ internal sealed class ClaudeGitService
                 var branch = ExtractString(values, "branchName", "branch");
                 if (string.IsNullOrWhiteSpace(branch))
                 {
-                    return new JObject { ["success"] = false, ["error"] = "Missing branch name" };
+                    return new JObject { ["success"] = false, ["error"] = ClaudeLanguage.T("branch") };
                 }
 
                 var result = await RunGitAsync(cwd, new[] { "branch", branch! }, cancellationToken).ConfigureAwait(false);
@@ -113,7 +114,7 @@ internal sealed class ClaudeGitService
                 var branch = ExtractString(values, "branchName", "branch", "ref");
                 if (string.IsNullOrWhiteSpace(branch))
                 {
-                    return new JObject { ["success"] = false, ["error"] = "Missing branch name" };
+                    return new JObject { ["success"] = false, ["error"] = ClaudeLanguage.T("branch") };
                 }
 
                 var result = await RunGitAsync(cwd, new[] { "checkout", branch! }, cancellationToken).ConfigureAwait(false);
@@ -728,7 +729,7 @@ internal sealed class ClaudeGitService
     internal async Task<string> GetCommandDiffAsync(string directory, bool pullRequest, bool commitMessage, CancellationToken token)
     {
         var root = await ResolveGitRootAsync(directory, token).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("Der Arbeitsordner ist kein Git-Repository.");
+            ?? throw new InvalidOperationException(ClaudeLanguage.T("notGit"));
         var changes = await GetCommitMessageDiffAsync(root, new JObject { ["includeUnstaged"] = !commitMessage }, token).ConfigureAwait(false);
         var patch = (string?)changes["unifiedDiff"] ?? "";
         if (commitMessage && patch.Length == 0)
@@ -750,12 +751,12 @@ internal sealed class ClaudeGitService
             {
                 var comparison = await GetReviewPatchAsync(root, new JObject { ["baseBranch"] = baseline }, token).ConfigureAwait(false);
                 var branchPatch = (string?)comparison["diff"]?["unifiedDiff"];
-                if (!string.IsNullOrWhiteSpace(branchPatch)) patch = "Basis " + baseline + "\n" + branchPatch;
+                if (!string.IsNullOrWhiteSpace(branchPatch)) patch = ClaudeLanguage.T("base") + " " + baseline + "\n" + branchPatch;
             }
         }
 
-        if (string.IsNullOrWhiteSpace(patch)) throw new InvalidOperationException("Keine Git-Änderungen für diesen Befehl gefunden.");
-        if (patch.Length > 120000) throw new InvalidOperationException("Die Änderungen sind zu groß. Wähle einen kleineren Änderungsumfang.");
+        if (string.IsNullOrWhiteSpace(patch)) throw new InvalidOperationException(ClaudeLanguage.T("noGit"));
+        if (patch.Length > 120000) throw new InvalidOperationException(ClaudeLanguage.T("large"));
         return patch;
     }
 
@@ -1225,7 +1226,7 @@ internal sealed class ClaudeGitService
         }
         var commit = await RunGitAsync(
             cwd,
-            new[] { "commit", "-m", ExtractString(values, "message") ?? "Update from Claude" },
+            new[] { "commit", "-m", ExtractString(values, "message") ?? ClaudeLanguage.T("gitUpdate") },
             cancellationToken).ConfigureAwait(false);
         if (!commit.Success)
         {
@@ -1277,7 +1278,7 @@ internal sealed class ClaudeGitService
                 ["appliedPaths"] = new JArray(),
                 ["skippedPaths"] = new JArray(),
                 ["conflictedPaths"] = new JArray(),
-                ["error"] = "Missing patch payload"
+                ["error"] = ClaudeLanguage.T("missingPatch")
             };
         }
 
@@ -1331,26 +1332,26 @@ internal sealed class ClaudeGitService
     internal async Task<string?> ApplyFileReviewAsync(string directory, ClaudeDiffArtifactController.FileDiff file,
         bool reverse, Func<string, Task<bool>> hasUnsavedChanges, CancellationToken cancellationToken)
     {
-        if (file.Patch is null || !Directory.Exists(directory)) return "This change cannot be applied from this comparison.";
+        if (file.Patch is null || !Directory.Exists(directory)) return ClaudeLanguage.T("patch");
         var root = await ResolveGitRootAsync(directory, cancellationToken).ConfigureAwait(false) ?? directory;
         var path = Path.Combine(root, file.Path.Replace('/', Path.DirectorySeparatorChar));
-        if (!File.Exists(path)) return "The file is no longer available.";
+        if (!File.Exists(path)) return ClaudeLanguage.T("gone");
 
         for (string? item = path; item is not null && !string.Equals(item, root, StringComparison.OrdinalIgnoreCase);
             item = Path.GetDirectoryName(item))
         {
             if ((File.GetAttributes(item) & FileAttributes.ReparsePoint) != 0)
-                return "Patch actions are unavailable for linked files.";
+                return ClaudeLanguage.T("linked");
         }
 
-        if (await hasUnsavedChanges(path).ConfigureAwait(false)) return "Save the file before applying a patch action.";
+        if (await hasUnsavedChanges(path).ConfigureAwait(false)) return ClaudeLanguage.T("save");
         var sections = file.ExpectedSections(reverse, cancellationToken).ToArray();
         if (sections.Length == 0 || sections.Any(section => !MatchesReviewBlock(path, section.Line, section.Text)))
-            return "The displayed changes no longer match the file at their expected locations.";
+            return ClaudeLanguage.T("mismatch");
         var result = await ApplyPatchAsync(new JObject { ["patch"] = file.Patch }, root, cancellationToken,
             reviewPath: file.Path, reviewFileUsesCrlf: FirstLineUsesCrlf(path), reverse: reverse).ConfigureAwait(false);
         if (result["success"]?.Value<bool>() == true) return null;
-        return "The displayed patch could not be applied. The file may have changed since this comparison opened.";
+        return ClaudeLanguage.T("patchFail");
     }
 
     private static bool MatchesReviewBlock(string path, int line, string text)
@@ -1469,7 +1470,7 @@ internal sealed class ClaudeGitService
             return new JObject
             {
                 ["success"] = false,
-                ["error"] = archive.Error ?? NullIfEmpty(archive.Stderr) ?? "Git archive failed.",
+                ["error"] = archive.Error ?? NullIfEmpty(archive.Stderr) ?? ClaudeLanguage.T("archive"),
                 ["stdout"] = archive.Stdout,
                 ["stderr"] = archive.Stderr
             };
@@ -1523,16 +1524,16 @@ internal sealed class ClaudeGitService
         var tarballPath = ExtractString(values, "tarballPath", "filePath", "path");
         if (string.IsNullOrWhiteSpace(uploadUrl) || string.IsNullOrWhiteSpace(tarballPath))
         {
-            return new JObject { ["success"] = false, ["error"] = "Missing uploadUrl or tarballPath" };
+            return new JObject { ["success"] = false, ["error"] = ClaudeLanguage.T("url") };
         }
         if (!Uri.TryCreate(uploadUrl, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            return new JObject { ["success"] = false, ["error"] = "The snapshot upload URL must use HTTP or HTTPS." };
+            return new JObject { ["success"] = false, ["error"] = ClaudeLanguage.T("http") };
         }
         if (!File.Exists(tarballPath))
         {
-            return new JObject { ["success"] = false, ["error"] = "The snapshot archive does not exist." };
+            return new JObject { ["success"] = false, ["error"] = ClaudeLanguage.T("archiveMissing") };
         }
 
         using var request = new HttpRequestMessage(
@@ -1770,7 +1771,7 @@ internal sealed class ClaudeGitService
     {
         if (string.IsNullOrWhiteSpace(cwd) || !Directory.Exists(cwd))
         {
-            return GitResult.Failed("The Git working directory does not exist: " + cwd);
+            return GitResult.Failed(ClaudeLanguage.T("gitDir") + ": " + cwd);
         }
 
         var allArguments = new[] { "-C", cwd }.Concat(arguments).Select(QuoteArgument);
@@ -1792,7 +1793,7 @@ internal sealed class ClaudeGitService
         {
             if (!process.Start())
             {
-                return GitResult.Failed("Git could not be started.");
+                return GitResult.Failed(ClaudeLanguage.T("gitStart"));
             }
 
             var stdoutTask = process.StandardOutput.ReadToEndAsync();
@@ -1910,7 +1911,7 @@ internal sealed class ClaudeGitService
         }
         if (!result.Success)
         {
-            response["error"] = result.Error ?? NullIfEmpty(result.Stderr) ?? "Git command failed.";
+            response["error"] = result.Error ?? NullIfEmpty(result.Stderr) ?? ClaudeLanguage.T("gitFail");
         }
 
         return response;
@@ -1934,7 +1935,7 @@ internal sealed class ClaudeGitService
             ["stderr"] = result.Stderr,
             ["error"] = success
                 ? JValue.CreateNull()
-                : new JValue(result.Error ?? NullIfEmpty(result.Stderr) ?? "Git apply failed.")
+                : new JValue(result.Error ?? NullIfEmpty(result.Stderr) ?? ClaudeLanguage.T("gitApply"))
         };
     }
 

@@ -91,12 +91,7 @@ public sealed class ChatControl : Grid, IDisposable
             if (_disposed || browser != _browser) return;
             _state = state;
             _error.Text = "";
-            var theme = VisualStudioTheme.Capture();
-            var html = WebViewShell.Build(root, _id, ClaudeLanguage.Resolve(ClaudeLanguage.Preference(state)),
-                theme, initialRoute: _bridge?.CurrentRoute, diagnosticLoggingEnabled: (bool?)state["diagnostic-settings"] == true,
-                tooltipsEnabled: (bool?)state["tooltip-settings"] != false,
-                followUpSuggestionsEnabled: (bool?)state["follow-up-suggestions-settings"] != false,
-                aiFollowUpSuggestionsEnabled: (bool?)state["ai-follow-up-suggestions-settings"] == true);
+            var html = CreateShell(root, state);
             var file = _id + ".html";
             File.WriteAllText(Path.Combine(shell, file), html);
             var environment = _environment ?? await CoreWebView2Environment.CreateAsync(userDataFolder: data);
@@ -170,7 +165,7 @@ public sealed class ChatControl : Grid, IDisposable
             if (_browser.CoreWebView2 is { } core && await core.ExecuteScriptAsync(script) == "true") return;
             await Task.Delay(100, cancellation);
         }
-        throw new InvalidOperationException("Das Claude-Eingabefeld ist noch nicht verfügbar.");
+        throw new InvalidOperationException(ClaudeLanguage.T("input"));
     }
 
     private bool IsShell(string uri) => Uri.TryCreate(uri, UriKind.Absolute, out var address)
@@ -198,6 +193,14 @@ public sealed class ChatControl : Grid, IDisposable
         Post(VisualStudioTheme.Capture().ToMessage());
     }
 
+    private string CreateShell(string root, JObject state)
+        => WebViewShell.Build(root, _id, ClaudeLanguage.Resolve(ClaudeLanguage.Preference(state)),
+            VisualStudioTheme.Capture(), initialRoute: _bridge?.CurrentRoute,
+            diagnosticLoggingEnabled: (bool?)state["diagnostic-settings"] == true,
+            tooltipsEnabled: (bool?)state["tooltip-settings"] != false,
+            followUpSuggestionsEnabled: (bool?)state["follow-up-suggestions-settings"] != false,
+            aiFollowUpSuggestionsEnabled: (bool?)state["ai-follow-up-suggestions-settings"] == true);
+
     private void Post(JObject message)
     {
         if (_disposed || _browser.CoreWebView2 is not { } core) return;
@@ -205,10 +208,8 @@ public sealed class ChatControl : Grid, IDisposable
         {
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "ClaudeVsix", "WebView2", "shell", _id + ".html");
-            var html = File.ReadAllText(path);
-            var previous = (string)message["previous"]!;
-            var next = (string)message["locale"]!;
-            File.WriteAllText(path, html.Replace("<html lang=\"" + previous + "\"", "<html lang=\"" + next + "\""));
+            var root = Path.Combine(Path.GetDirectoryName(typeof(ChatControl).Assembly.Location)!, "UI", "Webview");
+            File.WriteAllText(path, CreateShell(root, _state!));
             core.Reload();
             return;
         }

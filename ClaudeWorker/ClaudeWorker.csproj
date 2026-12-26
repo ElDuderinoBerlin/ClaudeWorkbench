@@ -19,6 +19,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\ClaudeVsix\Services\ClaudeLanguage.cs" Link="ClaudeLanguage.cs" />
+    <EmbeddedResource Include="..\ClaudeVsix\Resources\ClaudeStrings.json" LogicalName="ClaudeWorkbench.Strings.json" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 

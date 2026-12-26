@@ -21,7 +21,7 @@ internal sealed class ClaudeAccount
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
-        }) ?? throw new InvalidOperationException("Claude Code konnte nicht starten.");
+        }) ?? throw new InvalidOperationException(ClaudeLanguage.T("start"));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         try
         {
@@ -30,7 +30,7 @@ internal sealed class ClaudeAccount
             await process.WaitForExitAsync(timeout.Token);
             await errors;
             if (process.ExitCode is not (0 or 1))
-                throw new InvalidOperationException("Claude Code konnte den Anmeldestatus nicht ermitteln.");
+                throw new InvalidOperationException(ClaudeLanguage.T("auth"));
             _status = Parse(await output, DateTimeOffset.UtcNow);
             _checkedAt = DateTimeOffset.UtcNow;
             _executable = executable;
@@ -39,7 +39,7 @@ internal sealed class ClaudeAccount
         catch (OperationCanceledException)
         {
             if (!process.HasExited) process.Kill(entireProcessTree: true);
-            throw new TimeoutException("Die Prüfung der Claude-Anmeldung hat zu lange gedauert.");
+            throw new TimeoutException(ClaudeLanguage.T("timeout"));
         }
     }
 
@@ -48,7 +48,7 @@ internal sealed class ClaudeAccount
         using var reader = new JsonTextReader(new StringReader(output)) { DateParseHandling = DateParseHandling.DateTimeOffset };
         var status = JObject.Load(reader);
         if (status["loggedIn"]?.Type != JTokenType.Boolean)
-            throw new InvalidDataException("Claude Code hat keinen gültigen Anmeldestatus geliefert.");
+            throw new InvalidDataException(ClaudeLanguage.T("invalidAuth"));
 
         var expires = (DateTimeOffset?)status["loginExpiresAt"];
         var loggedIn = (bool)status["loggedIn"]! && !(expires <= now);

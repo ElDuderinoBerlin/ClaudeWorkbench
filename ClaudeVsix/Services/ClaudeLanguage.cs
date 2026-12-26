@@ -1,11 +1,45 @@
 using System;
 using System.Globalization;
+using System.IO;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 
 namespace ClaudeWorkbench;
 
 internal static class ClaudeLanguage
 {
+    private static readonly JObject Catalog = LoadCatalog();
+    private static string? _selected;
+
+    internal static string? Selected
+    {
+        get => _selected;
+        set => _selected = Normalize(value);
+    }
+
+    private static JObject LoadCatalog()
+    {
+        using var resource = typeof(ClaudeLanguage).Assembly.GetManifestResourceStream("ClaudeWorkbench.Strings.json")
+            ?? throw new InvalidDataException("ClaudeWorkbench.Strings.json");
+        using var reader = new StreamReader(resource);
+        return JObject.Parse(reader.ReadToEnd());
+    }
+
+    internal static JObject Strings(string locale)
+    {
+        var index = Catalog["locales"]!.Values<string>().ToList().IndexOf(Resolve(locale));
+        return new JObject(Catalog.Properties().Where(p => p.Name != "locales")
+            .Select(p => new JProperty(p.Name, p.Value[index])));
+    }
+
+    internal static string T(string key, params object[] values)
+    {
+        var locale = Resolve(Selected);
+        var index = Catalog["locales"]!.Values<string>().ToList().IndexOf(locale);
+        var text = (string)Catalog[key]![index]!;
+        return values.Length == 0 ? text : string.Format(CultureInfo.GetCultureInfo(locale), text, values);
+    }
+
     internal static string? Normalize(string? value)
     {
         var language = value?.Trim().Split('-', '_')[0].ToLowerInvariant();

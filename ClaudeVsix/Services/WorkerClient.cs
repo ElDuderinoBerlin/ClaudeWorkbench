@@ -1,4 +1,5 @@
 using System;
+using ClaudeWorkbench;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
@@ -34,7 +35,7 @@ internal sealed class WorkerClient : IDisposable
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
-        _worker = Process.Start(start) ?? throw new InvalidOperationException("Claude Worker konnte nicht starten.");
+        _worker = Process.Start(start) ?? throw new InvalidOperationException(ClaudeLanguage.T("workerStart"));
         _pid = _worker.Id;
         RuntimeDiagnostics.Started(_pid);
         _input = new StreamWriter(_worker.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
@@ -48,7 +49,7 @@ internal sealed class WorkerClient : IDisposable
         var message = new JObject
         {
             ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method, ["params"] = args,
-            ["cwd"] = root, ["settings"] = new JObject(_settings.Properties().Where(p => p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-quota"))
+            ["cwd"] = root, ["settings"] = new JObject(_settings.Properties().Where(p => p.Name == "language" || p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-quota"))
         };
         var completion = new TaskCompletionSource<JToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = completion;
@@ -107,7 +108,7 @@ internal sealed class WorkerClient : IDisposable
             {
                 _disposed = true;
                 foreach (var completion in _pending.Values)
-                    completion.TrySetException(error ?? new IOException("Claude Worker wurde beendet."));
+                    completion.TrySetException(error ?? new IOException(ClaudeLanguage.T("workerEnd")));
                 _input.Dispose();
                 RuntimeDiagnostics.Stopped(_pid);
                 if (error != null) RuntimeDiagnostics.Failed(error);

@@ -1,4 +1,5 @@
 using System;
+using ClaudeWorkbench;
 using System.ComponentModel.Design;
 using System.Linq;
 using System.Threading;
@@ -38,6 +39,7 @@ internal sealed class ClaudeIdeCommands
     private static void UpdateStatus(OleMenuCommand menu, Command command)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
+        menu.Text = ClaudeLanguage.T(command.ToString());
         var dte = Package.GetGlobalService(typeof(DTE)) as DTE;
         var editor = dte?.ActiveDocument != null && !InExplorer(dte);
         menu.Enabled = command switch
@@ -61,7 +63,7 @@ internal sealed class ClaudeIdeCommands
         try
         {
             var root = _context.TryGetBestWorkspaceDirectory()
-                ?? throw new InvalidOperationException("Öffne zuerst eine Lösung, ein Projekt oder eine Datei.");
+                ?? throw new InvalidOperationException(ClaudeLanguage.T("openFirst"));
             if (command == Command.InlineEdit)
             {
                 InlineEdit.Open(root);
@@ -72,12 +74,12 @@ internal sealed class ClaudeIdeCommands
             var context = isGit ? await GitContextAsync(root, command, _package.DisposalToken) : EditorContext(root, command);
             var prompt = command switch
             {
-                Command.Explain => "Erkläre den folgenden Code und seine wichtigsten Abhängigkeiten.",
-                Command.WriteUnitTests => "Schreibe passende Unit-Tests für den folgenden Code. Verwende das Testframework des Projekts.",
-                Command.Review => "Prüfe den folgenden Code auf Fehler und Regressionen. Nenne konkrete Fundstellen und ändere keine Dateien.",
-                Command.ReviewChanges => "Prüfe die folgenden Git-Änderungen auf Fehler und Regressionen. Nenne konkrete Fundstellen und ändere keine Dateien.",
-                Command.SuggestCommitMessage => "Formuliere eine prägnante Commit-Nachricht für diese Änderungen. Erstelle keinen Commit.",
-                Command.WritePullRequestDescription => "Schreibe eine Pull-Request-Beschreibung mit Zusammenfassung und Testhinweisen für diese Änderungen. Erstelle keinen Pull Request.",
+                Command.Explain => ClaudeLanguage.T("promptExplain"),
+                Command.WriteUnitTests => ClaudeLanguage.T("promptWriteUnitTests"),
+                Command.Review => ClaudeLanguage.T("promptReview"),
+                Command.ReviewChanges => ClaudeLanguage.T("promptReviewChanges"),
+                Command.SuggestCommitMessage => ClaudeLanguage.T("promptSuggestCommitMessage"),
+                Command.WritePullRequestDescription => ClaudeLanguage.T("promptWritePullRequestDescription"),
                 _ => ""
             };
             var chat = await _package.ShowWindowAsync();
@@ -108,10 +110,10 @@ internal sealed class ClaudeIdeCommands
         var selection = (dte?.ActiveDocument?.Selection as TextSelection)?.Text
             ?? SolutionContextService.TryGetActiveSelectionSnippet(64000);
         if (selection.Length > 64000)
-            throw new InvalidOperationException("Wähle höchstens 64.000 Zeichen aus.");
+            throw new InvalidOperationException(ClaudeLanguage.T("maxSelection"));
         if (command == Command.AddSelection && selection.Length == 0)
-            throw new InvalidOperationException("Markiere zuerst Text im Editor.");
-        if (path == null) throw new InvalidOperationException("Wähle eine Datei oder ein Projekt aus.");
+            throw new InvalidOperationException(ClaudeLanguage.T("selectFirst"));
+        if (path == null) throw new InvalidOperationException(ClaudeLanguage.T("chooseFile"));
         var reference = Reference(SolutionContextService.FormatPath(root, path));
         if (selection.Length == 0) return reference;
 

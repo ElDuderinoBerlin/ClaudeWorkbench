@@ -1,4 +1,5 @@
 using System;
+using ClaudeWorkbench;
 using System.ComponentModel.Design;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -29,15 +30,18 @@ public sealed class ClaudePackage : AsyncPackage
     {
         await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
         _package = this;
+        ClaudeLanguage.Selected = ClaudeLanguage.Preference(await new Services.WebViewStateStore().GetSnapshotAsync());
         var commands = await GetServiceAsync(typeof(IMenuCommandService)) as OleMenuCommandService
             ?? throw new InvalidOperationException("Visual Studio menu service unavailable.");
         var id = new CommandID(new Guid("e38f0972-68b4-4c89-acaf-e02dd1645602"), 0x0100);
-        commands.AddCommand(new MenuCommand((_, _) =>
+        var diagnostics = new OleMenuCommand((_, _) =>
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            VsShellUtilities.ShowMessageBox(this, Services.RuntimeDiagnostics.Describe(), "Claude Runtime Diagnostics",
+            VsShellUtilities.ShowMessageBox(this, Services.RuntimeDiagnostics.Describe(), ClaudeLanguage.T("diagnostics"),
                 OLEMSGICON.OLEMSGICON_INFO, OLEMSGBUTTON.OLEMSGBUTTON_OK, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
-        }, new CommandID(id.Guid, 0x0101)));
+        }, new CommandID(id.Guid, 0x0101));
+        diagnostics.BeforeQueryStatus += (_, _) => diagnostics.Text = ClaudeLanguage.T("diagnostics");
+        commands.AddCommand(diagnostics);
         new ClaudeIdeCommands(this, commands, id.Guid);
         commands.AddCommand(new MenuCommand((_, _) =>
             JoinableTaskFactory.RunAsync(ShowWindowAsync).FileAndForget("ClaudeVsix/ShowWindow"), id));
@@ -52,7 +56,7 @@ public sealed class ClaudePackage : AsyncPackage
             ErrorHandler.ThrowOnFailure(frame.Show());
             return (ChatControl)window.Content;
         }
-        throw new InvalidOperationException("Claude Workbench konnte nicht geöffnet werden.");
+        throw new InvalidOperationException(ClaudeLanguage.T("openError"));
     }
 }
 

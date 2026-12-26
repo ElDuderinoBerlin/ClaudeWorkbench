@@ -1,28 +1,27 @@
 // Claude settings use the existing Visual Studio settings section and its row styles.
 (function () {
     'use strict';
-    const german = document.documentElement.lang.toLowerCase().startsWith('de');
-    const label = (de, en) => german ? de : en;
+    const t = window.claudeText;
     const post = message => window.acquireVsCodeApi().postMessage(message);
     const fields = [
-        ['claude-model', label('Standardmodell', 'Default model'), 'sonnet', [
+        ['claude-model', t.defaultModel, 'sonnet', [
             ['sonnet', 'Claude Sonnet'], ['opus', 'Claude Opus'], ['haiku', 'Claude Haiku']
         ]],
-        ['claude-effort', label('Denkaufwand', 'Effort'), 'medium', [
-            ['low', label('Niedrig', 'Low')], ['medium', label('Mittel', 'Medium')], ['high', label('Hoch', 'High')]
+        ['claude-effort', t.effort, 'medium', [
+            ['low', t.low], ['medium', t.medium], ['high', t.high]
         ]],
-        ['claude-permission', label('Dateizugriff', 'File access'), 'read', [
-            ['read', label('Nur lesen', 'Read only')], ['plan', label('Planen', 'Plan')],
-            ['edit', label('Lesen und bearbeiten', 'Read and edit')]
+        ['claude-permission', t.access, 'read', [
+            ['read', t.read], ['plan', t.plan],
+            ['edit', t.edit]
         ]],
-        ['claude-context', label('IDE-Kontext', 'IDE context'), 'true', [
-            ['true', label('Ein', 'On')], ['false', label('Aus', 'Off')]
+        ['claude-context', t.context, 'true', [
+            ['true', t.on], ['false', t.off]
         ]],
-        ['claude-max-turns', label('Maximale Schritte je Anfrage', 'Maximum turns per request'), '', [
-            ['', label('CLI-Standard', 'CLI default')], ['5', '5'], ['10', '10'], ['25', '25'], ['50', '50']
+        ['claude-max-turns', t.turns, '', [
+            ['', t.cliDefault], ['5', '5'], ['10', '10'], ['25', '25'], ['50', '50']
         ]],
-        ['claude-directory', label('Arbeitsordner', 'Working directory'), '', null, label('Aktuelle Lösung', 'Current solution')],
-        ['claude-executable', label('Claude Code CLI', 'Claude Code CLI'), '', null, label('Automatisch', 'Automatic')]
+        ['claude-directory', t.folder, '', null, t.solution],
+        ['claude-executable', 'Claude Code CLI', '', null, t.auto]
     ];
 
     function mount(group) {

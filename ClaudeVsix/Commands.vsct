@@ -41,6 +41,7 @@
       </Button>
       <Button guid="guidClaudeCommands" id="RuntimeDiagnostics" priority="0x0101" type="Button">
         <Parent guid="guidClaudeCommands" id="ViewGroup" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
           <ButtonText>Claude Runtime Diagnostics</ButtonText>
           <CommandName>View.ClaudeRuntimeDiagnostics</CommandName>
@@ -50,6 +51,7 @@
       <Button guid="guidClaudeCommands" id="InlineEdit" priority="0x0100" type="Button">
         <Parent guid="guidClaudeCommands" id="EditorGroup" />
         <Icon guid="guidClaudeImages" id="Brain" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
           <ButtonText>Edit with Claude Inline...</ButtonText>
           <CommandName>Claude.InlineEdit</CommandName>
@@ -60,6 +62,7 @@
       <Button guid="guidClaudeCommands" id="AddSelection" priority="0x0300" type="Button">
         <Parent guid="guidClaudeCommands" id="EditorGroup" />
         <Icon guid="guidClaudeImages" id="Brain" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
           <ButtonText>Add Selection to Claude</ButtonText>
           <CommandName>Claude.AddSelection</CommandName>
@@ -70,6 +73,7 @@
       <Button guid="guidClaudeCommands" id="Add" priority="0x0100" type="Button">
         <Parent guid="guidClaudeCommands" id="ContextGroup" />
         <Icon guid="guidClaudeImages" id="Brain" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
           <ButtonText>Add to Claude</ButtonText>
           <CommandName>Claude.Add</CommandName>
@@ -80,6 +84,7 @@
       <Button guid="guidClaudeCommands" id="Explain" priority="0x0200" type="Button">
         <Parent guid="guidClaudeCommands" id="ContextGroup" />
         <Icon guid="guidClaudeImages" id="Brain" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
           <ButtonText>Explain</ButtonText>
           <CommandName>Claude.Explain</CommandName>
@@ -90,6 +95,7 @@
       <Button guid="guidClaudeCommands" id="WriteUnitTests" priority="0x0300" type="Button">
         <Parent guid="guidClaudeCommands" id="ContextGroup" />
         <Icon guid="guidClaudeImages" id="Brain" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
           <ButtonText>Write Unit Tests</ButtonText>
           <CommandName>Claude.WriteUnitTests</CommandName>
@@ -100,6 +106,7 @@
       <Button guid="guidClaudeCommands" id="Review" priority="0x0400" type="Button">
         <Parent guid="guidClaudeCommands" id="ContextGroup" />
         <Icon guid="guidClaudeImages" id="Brain" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
           <ButtonText>Review</ButtonText>
           <CommandName>Claude.Review</CommandName>
@@ -110,6 +117,7 @@
       <Button guid="guidClaudeCommands" id="ReviewChanges" priority="0x0100" type="Button">
         <Parent guid="guidClaudeCommands" id="GitGroup" />
         <Icon guid="guidClaudeImages" id="Brain" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
           <ButtonText>Review Changes</ButtonText>
           <CommandName>Claude.ReviewChanges</CommandName>
@@ -120,6 +128,7 @@
       <Button guid="guidClaudeCommands" id="SuggestCommitMessage" priority="0x0200" type="Button">
         <Parent guid="guidClaudeCommands" id="GitGroup" />
         <Icon guid="guidClaudeImages" id="Brain" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
           <ButtonText>Suggest Commit Message</ButtonText>
           <CommandName>Claude.SuggestCommitMessage</CommandName>
@@ -130,6 +139,7 @@
       <Button guid="guidClaudeCommands" id="WritePullRequestDescription" priority="0x0300" type="Button">
         <Parent guid="guidClaudeCommands" id="GitGroup" />
         <Icon guid="guidClaudeImages" id="Brain" />
+        <CommandFlag>TextChanges</CommandFlag>
         <Strings>
           <ButtonText>Write Pull Request Description</ButtonText>
           <CommandName>Claude.WritePullRequestDescription</CommandName>

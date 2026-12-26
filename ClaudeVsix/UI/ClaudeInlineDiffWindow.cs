@@ -1,4 +1,5 @@
 using System;
+using ClaudeWorkbench;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -76,15 +77,15 @@ public sealed class ClaudeInlineDiffWindow : ToolWindowPane, IClaudeDiffWindow
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         _components = components;
-        _keepButton = CreateButton("Keep", "Keep the current file contents and review the next file");
+        _keepButton = CreateButton(ClaudeLanguage.T("keep"), ClaudeLanguage.T("keepFile"));
         _keepButton.Click += (_, _) => KeepSelection();
-        _keepAllButton = CreateButton("Keep All", "Keep all remaining files as they are and close this comparison");
+        _keepAllButton = CreateButton(ClaudeLanguage.T("keepAll"), ClaudeLanguage.T("keepRest"));
         _keepAllButton.Click += (_, _) =>
         {
             if (!_actionPending && _keepAllButton?.IsEnabled == true) CloseComparison();
         };
-        _undoButton = CreateButton("Undo", "Undo the displayed changes in this file");
-        _redoButton = CreateButton("Redo", "Reapply the displayed changes in this file");
+        _undoButton = CreateButton(ClaudeLanguage.T("undo"), ClaudeLanguage.T("undoFile"));
+        _redoButton = CreateButton(ClaudeLanguage.T("redo"), ClaudeLanguage.T("redoFile"));
         _canApplyInWorkspace = applyAsync is not null;
         if (applyAsync is not null)
         {
@@ -93,8 +94,8 @@ public sealed class ClaudeInlineDiffWindow : ToolWindowPane, IClaudeDiffWindow
         }
         _status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
-        AutomationProperties.SetName(_filePicker, "Changed file");
-        AutomationProperties.SetName(_blockPicker, "Change block");
+        AutomationProperties.SetName(_filePicker, ClaudeLanguage.T("changedFile"));
+        AutomationProperties.SetName(_blockPicker, ClaudeLanguage.T("block"));
         _filePicker.SelectionChanged += (_, _) =>
         {
             if (!_updatingPicker) RenderSelectedAsync().FileAndForget("ClaudeVsix/RenderSelectedDiff");
@@ -174,7 +175,7 @@ public sealed class ClaudeInlineDiffWindow : ToolWindowPane, IClaudeDiffWindow
                 else if (reverse) _undonePatches[file.Path] = file.Patch!;
                 else _undonePatches.Remove(file.Path);
             }
-            if (_status is not null) _status.Text = error ?? (reverse ? "Changes undone." : "Changes reapplied.");
+            if (_status is not null) _status.Text = error ?? (reverse ? ClaudeLanguage.T("undone") : ClaudeLanguage.T("redone"));
         }
         catch (Exception ex)
         {
@@ -223,7 +224,7 @@ public sealed class ClaudeInlineDiffWindow : ToolWindowPane, IClaudeDiffWindow
         if (_keepButton is not null)
         {
             _keepButton.IsEnabled = keep;
-            _keepButton.ToolTip = block ? "Keep this change block" : "Keep the current file contents and review the next file";
+            _keepButton.ToolTip = block ? ClaudeLanguage.T("keepBlock") : ClaudeLanguage.T("keepFile");
         }
         if (_keepAllButton is not null) _keepAllButton.IsEnabled = !_actionPending && _filePicker.HasItems;
         if (_undoButton is not null) _undoButton.IsEnabled = supported && !undone;
@@ -256,7 +257,7 @@ public sealed class ClaudeInlineDiffWindow : ToolWindowPane, IClaudeDiffWindow
         }
         GetBlockReview(_file).Kept.Add(index);
         UpdateActionButtons(_file);
-        if (_status is not null) _status.Text = "Block kept.";
+        if (_status is not null) _status.Text = ClaudeLanguage.T("kept");
     }
 
     private void ShowSelection()
@@ -268,8 +269,8 @@ public sealed class ClaudeInlineDiffWindow : ToolWindowPane, IClaudeDiffWindow
         UpdateActionButtons(file);
         if (_status is null) return;
         var review = GetBlockReview(file);
-        if (review.Kept.Contains(index)) _status.Text = "Block kept.";
-        else if (IsUndone(file) || review.Undone.Contains(index)) _status.Text = "Changes undone.";
+        if (review.Kept.Contains(index)) _status.Text = ClaudeLanguage.T("kept");
+        else if (IsUndone(file) || review.Undone.Contains(index)) _status.Text = ClaudeLanguage.T("undone");
         else _status.Text = string.Empty;
     }
 
@@ -364,7 +365,7 @@ public sealed class ClaudeInlineDiffWindow : ToolWindowPane, IClaudeDiffWindow
             _updatingPicker = true;
             try
             {
-                _blockPicker.ItemsSource = new[] { "All changes" }.Concat(_blocks.Select(block => $"Block at line {block.Line}")).ToArray();
+                _blockPicker.ItemsSource = new[] { ClaudeLanguage.T("all") }.Concat(_blocks.Select(block => ClaudeLanguage.T("line", block.Line))).ToArray();
                 _blockPicker.SelectedIndex = 0;
                 _blockPicker.Visibility = _blocks.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             }
@@ -372,7 +373,7 @@ public sealed class ClaudeInlineDiffWindow : ToolWindowPane, IClaudeDiffWindow
             _displayedPatch = patch;
             if (!IsUndone(file)) _undonePatches.Remove(file.Path);
             UpdateActionButtons(file);
-            if (_status is not null) _status.Text = IsUndone(file) ? "Changes undone." : string.Empty;
+            if (_status is not null) _status.Text = IsUndone(file) ? ClaudeLanguage.T("undone") : string.Empty;
         }
         catch (OperationCanceledException) when (source.IsCancellationRequested)
         {

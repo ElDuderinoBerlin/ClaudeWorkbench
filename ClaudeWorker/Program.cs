@@ -1,3 +1,4 @@
+global using ClaudeWorkbench;
 using System.Text;
 using System.Text.Json;
 using ClaudeWorker;

@@ -50,6 +50,7 @@ internal sealed class WebViewBridge : IDisposable
         _store = store;
         _state = state;
         var preference = ClaudeLanguage.Preference(state);
+        ClaudeLanguage.Selected = preference;
         if (preference != null) _state["language"] = preference;
         _diffs = new ClaudeDiffArtifactController((patch, directory) =>
         {
@@ -69,7 +70,7 @@ internal sealed class WebViewBridge : IDisposable
             if (!string.IsNullOrWhiteSpace(configured))
             {
                 if (!Path.IsPathRooted(configured) || !Directory.Exists(configured))
-                    throw new DirectoryNotFoundException("Bitte den Claude-Arbeitsordner prüfen.");
+                    throw new DirectoryNotFoundException(ClaudeLanguage.T("checkDir"));
                 return configured!;
             }
             return _workspace();
@@ -150,7 +151,7 @@ internal sealed class WebViewBridge : IDisposable
                 });
                 break;
             case "claude-settings-set":
-                if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "language" or "claude-context")
+                if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "claude-context")
                 {
                     await SaveAsync(key, message["value"]);
                     if (key == "claude-executable") await PostAccountAsync(true);
@@ -191,7 +192,7 @@ internal sealed class WebViewBridge : IDisposable
             if (fetch)
             {
                 var url = (string?)message["url"] ?? "";
-                if (!url.StartsWith(RpcPrefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Nur lokale Anfragen sind verfügbar.");
+                if (!url.StartsWith(RpcPrefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(ClaudeLanguage.T("local"));
                 var body = (string?)message["body"];
                 var parameters = string.IsNullOrWhiteSpace(body) ? new JObject() : JObject.Parse(body!);
                 var method = url.Substring(RpcPrefix.Length).TrimEnd('/');
@@ -266,7 +267,7 @@ internal sealed class WebViewBridge : IDisposable
     private async Task<JToken> SaveModelSelectionAsync(JObject args)
     {
         if (args["edits"] is not JArray edits || edits.Count == 0)
-            throw new InvalidOperationException("Die Modellauswahl fehlt.");
+            throw new InvalidOperationException(ClaudeLanguage.T("missingModel"));
 
         string? model = null;
         string? effort = null;
@@ -281,7 +282,7 @@ internal sealed class WebViewBridge : IDisposable
                     effort = (string?)edit["value"];
                     break;
                 default:
-                    throw new InvalidOperationException("Diese Einstellung wird von Claude Workbench nicht unterstützt.");
+                    throw new InvalidOperationException(ClaudeLanguage.T("unsupported"));
             }
         }
 
@@ -289,7 +290,7 @@ internal sealed class WebViewBridge : IDisposable
         var selected = catalog["data"]?.FirstOrDefault(item => (string?)item["model"] == model);
         if (selected == null || effort == null ||
             selected["supportedReasoningEfforts"]?.Any(item => (string?)item["reasoningEffort"] == effort) != true)
-            throw new InvalidOperationException("Das Modell oder der Denkaufwand ist nicht verfügbar.");
+            throw new InvalidOperationException(ClaudeLanguage.T("invalidModel"));
 
         await Task.WhenAll(SaveAsync("claude-model", new JValue(model)), SaveAsync("claude-effort", new JValue(effort)));
         RefreshModels();
@@ -438,6 +439,7 @@ internal sealed class WebViewBridge : IDisposable
         var selected = ClaudeLanguage.Normalize(value);
         await Task.WhenAll(SaveAsync("language", new JValue(selected ?? "")), SaveAsync("localeOverride", null),
             SaveAsync("chatgpt.localeOverride", null));
+        ClaudeLanguage.Selected = selected;
         var locale = ClaudeLanguage.Resolve(selected);
         if (locale != previous)
             _post(new JObject { ["type"] = "claude-language-changed", ["previous"] = previous, ["locale"] = locale });

@@ -88,7 +88,7 @@ internal sealed class ClaudeModels
         var arguments = ClaudeClient.BuildArguments("default", false, null, new JObject(), suggestion: true)
             + " --input-format stream-json";
         var start = ClaudeClient.CreateStartInfo(executable, Environment.CurrentDirectory, arguments);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Claude Code konnte nicht starten.");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException(ClaudeLanguage.T("start"));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         using var registration = timeout.Token.Register(() => ClaudeClient.Stop(process));
         process.BeginErrorReadLine();
@@ -103,7 +103,7 @@ internal sealed class ClaudeModels
             await process.WaitForExitAsync(timeout.Token);
             return HasFable(message);
         }
-        throw new InvalidDataException("Claude Code hat keine Modellliste geliefert.");
+        throw new InvalidDataException(ClaudeLanguage.T("models"));
     }
 
     internal static bool HasFable(JObject message)
