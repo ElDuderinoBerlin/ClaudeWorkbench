@@ -16,6 +16,9 @@
             ['read', t.read], ['plan', t.plan],
             ['edit', t.edit]
         ]],
+        ['claude-full-access-scope', t.fullAccessScope, 'chat', [
+            ['request', t.scopeRequest], ['chat', t.scopeChat], ['session', t.scopeSession]
+        ]],
         ['claude-context', t.context, 'true', [
             ['true', t.on], ['false', t.off]
         ]],

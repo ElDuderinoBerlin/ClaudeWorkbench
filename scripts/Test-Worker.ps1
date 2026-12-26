@@ -64,6 +64,46 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     [Reflection.Assembly]::LoadFrom((Join-Path $bin 'Newtonsoft.Json.dll')) | Out-Null
     $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $bin 'ClaudeWorkbench.dll'))
     $flags = [Reflection.BindingFlags]'Static,NonPublic'
+    $accessType = $assembly.GetType('ClaudeVsix.Services.ClaudeFullAccess', $true)
+    $access = [Activator]::CreateInstance($accessType, $true)
+    $authorize = $accessType.GetMethod('Authorize', [Reflection.BindingFlags]'Instance,NonPublic')
+    $update = $accessType.GetMethod('UpdateMode', [Reflection.BindingFlags]'Instance,NonPublic')
+    $revoke = $accessType.GetMethod('Revoke', [Reflection.BindingFlags]'Instance,NonPublic')
+    $settings = [Newtonsoft.Json.Linq.JObject]::Parse('{}')
+    $turn = [Newtonsoft.Json.Linq.JObject]::Parse('{"threadId":"first","sandboxPolicy":{"type":"dangerFullAccess"}}')
+    $prompts = [Collections.Generic.List[string]]::new()
+    $confirm = [Func[string,bool]]{ param($scope) $prompts.Add($scope); return $true }
+    $deny = [Func[string,bool]]{ param($scope) return $false }
+    $authorize.Invoke($access, @($turn, $settings, $confirm))
+    $followUp = [Newtonsoft.Json.Linq.JObject]::Parse('{"threadId":"first"}')
+    $authorize.Invoke($access, @($followUp, $settings, $deny))
+    if (!$followUp['fullAccessConfirmed']) { throw 'Follow-up lost the selected access mode' }
+    $update.Invoke($access, @([Newtonsoft.Json.Linq.JObject]::Parse('{"threadId":"first","sandboxPolicy":{"type":"readOnly"}}'), $settings))
+    $followUp.Remove('sandboxPolicy') | Out-Null
+    $authorize.Invoke($access, @($followUp, $settings, $deny))
+    if ($followUp['fullAccessConfirmed']) { throw 'Chat retained access after an immediate mode change' }
+    $turn['threadId'] = [Newtonsoft.Json.Linq.JValue]::new('second')
+    $authorize.Invoke($access, @($turn, $settings, $confirm))
+    $revoke.Invoke($access, @('second'))
+    $authorize.Invoke($access, @($turn, $settings, $confirm))
+    $settings['claude-full-access-scope'] = [Newtonsoft.Json.Linq.JValue]::new('request')
+    $authorize.Invoke($access, @($turn, $settings, $confirm))
+    $authorize.Invoke($access, @($turn, $settings, $confirm))
+    $settings['claude-full-access-scope'] = [Newtonsoft.Json.Linq.JValue]::new('session')
+    $authorize.Invoke($access, @($turn, $settings, $confirm))
+    $turn['threadId'] = [Newtonsoft.Json.Linq.JValue]::new('third')
+    $authorize.Invoke($access, @($turn, $settings, $deny))
+    $turn['sandboxPolicy']['type'] = [Newtonsoft.Json.Linq.JValue]::new('readOnly')
+    $authorize.Invoke($access, @($turn, $settings, $deny))
+    if ($turn['fullAccessConfirmed']) { throw 'Read-only turn retained full access' }
+    $turn['sandboxPolicy']['type'] = [Newtonsoft.Json.Linq.JValue]::new('dangerFullAccess')
+    $turn['fullAccessConfirmed'] = [Newtonsoft.Json.Linq.JValue]::new($true)
+    $declined = $false
+    try { $authorize.Invoke($access, @($turn, $settings, $deny)) }
+    catch { $declined = $_.Exception.GetBaseException() -is [OperationCanceledException] }
+    if (!$declined -or $turn['fullAccessConfirmed'] -or ($prompts -join ',') -ne 'chat,chat,chat,request,request,session') {
+        throw 'Incorrect full-access scope, revocation or rejection'
+    }
     $drop = $assembly.GetType('ClaudeVsix.UI.ClaudeFileDrop', $true)
     $files = $drop.GetMethod('ExistingFiles', $flags).Invoke($null, (, [string[]]@($file, $file, $directory)))
     if ($files.Count -ne 1 -or $files[0] -ne $file) { throw 'Duplicate or non-file drop' }

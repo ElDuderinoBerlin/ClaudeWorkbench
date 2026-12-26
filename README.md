@@ -99,7 +99,7 @@ Changing the model in the chat or settings takes effect on the next request. Cla
 
 Read only, Plan, and Read and edit use Claude Code’s restricted mode. Read only allows `Read`, `Glob`, and `Grep` in the workspace. Read and edit also allows `Edit` and `Write`.
 
-**Full access** in the chat asks for confirmation before each request. Once confirmed, Claude can read and change files on any accessible drive, run shell commands, and use web tools. Visual Studio reviews changes in the workspace Git repository. Files outside it may change without appearing in the comparison. Declining cancels the request. Claude Code policies and Windows permissions still apply.
+**Full access** in the chat asks for confirmation once per chat by default. Under **General → Claude Code → Confirm full access**, choose **Per request**, **Per chat**, or **Per Visual Studio session**. The session option covers all chats in the current Visual Studio process. Switching to Read only, changing the confirmation setting, or closing Visual Studio revokes the grant. Only the preference is saved. Once confirmed, Claude can read and change files on any accessible drive, run shell commands, and use web tools. Visual Studio reviews changes in the workspace Git repository. Files outside it may change without appearing in the comparison. Declining cancels the request. Claude Code policies and Windows permissions still apply.
 
 AI-generated follow-up suggestions are off by default and generate additional model requests when enabled. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 

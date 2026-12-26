@@ -20,6 +20,7 @@ internal sealed class WebViewBridge : IDisposable
     private const string RpcPrefix = "vscode://codex/";
     private const string LastChatKey = "claude-last-chat";
     private const string QuotaKey = "claude-quota";
+    private static readonly ClaudeFullAccess FullAccess = new();
     private readonly Action<JObject> _post;
     private readonly WebViewStateStore _store;
     private readonly JObject _state;
@@ -121,6 +122,8 @@ internal sealed class WebViewBridge : IDisposable
             case "persisted-atom-update":
                 var value = (bool?)message["deleted"] == true ? null : message["value"];
                 if (key.StartsWith("claude-", StringComparison.Ordinal)) return;
+                if (key == "agent-mode-by-host-id" && (string?)value?["local"] != "full-access")
+                    FullAccess.Revoke();
                 await SaveAsync(key, value);
                 _post(new JObject { ["type"] = "persisted-atom-updated", ["key"] = key, ["value"] = value, ["deleted"] = value == null });
                 break;
@@ -172,6 +175,13 @@ internal sealed class WebViewBridge : IDisposable
                 });
                 break;
             case "claude-settings-set":
+                if (key == ClaudeFullAccess.Setting)
+                {
+                    FullAccess.Revoke();
+                    await SetChoiceAsync(key, message["value"], "request", "chat", "session");
+                    break;
+                }
+                if (key == "claude-permission") FullAccess.Revoke();
                 if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "claude-context" or "openOnStartup")
                 {
                     if (key == "claude-model" || key == "claude-effort")
@@ -274,22 +284,35 @@ internal sealed class WebViewBridge : IDisposable
     {
         if (method is "turn/start" or "turn/steer")
         {
-            // The renderer may request access, but only the native dialog can grant it.
-            args.Remove("fullAccessConfirmed");
-            if (ClaudeTurnAccess.RequestsFullAccess(args, _state))
-            {
-                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
-                var result = VsShellUtilities.ShowMessageBox(ServiceProvider.GlobalProvider,
-                    ClaudeLanguage.T("confirmFullAccess"), "Claude Workbench", OLEMSGICON.OLEMSGICON_WARNING,
-                    OLEMSGBUTTON.OLEMSGBUTTON_YESNO, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_SECOND);
-                if (result != (int)System.Windows.MessageBoxResult.Yes)
-                    throw new OperationCanceledException(ClaudeLanguage.T("fullAccessCancelled"));
-                args["fullAccessConfirmed"] = true;
-            }
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            FullAccess.Authorize(args, _state, ConfirmFullAccess);
+        }
+        else if (method == "thread/settings/update")
+        {
+            FullAccess.UpdateMode(args, _state);
+        }
+        else if (method == "thread/archive")
+        {
+            FullAccess.Revoke((string?)args["threadId"]);
         }
         if (method == "turn/steer") return await ReplaceTurnAsync(args);
         if (method == "config/batchWrite") return await SaveModelSelectionAsync(args);
         return await SendEngineRequestAsync(method, args);
+    }
+
+    private static bool ConfirmFullAccess(string scope)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        var duration = ClaudeLanguage.T(scope switch
+        {
+            "session" => "scopeSession",
+            "chat" => "scopeChat",
+            _ => "scopeRequest"
+        });
+        var result = VsShellUtilities.ShowMessageBox(ServiceProvider.GlobalProvider,
+            ClaudeLanguage.T("confirmFullAccess", duration), "Claude Workbench", OLEMSGICON.OLEMSGICON_WARNING,
+            OLEMSGBUTTON.OLEMSGBUTTON_YESNO, OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_SECOND);
+        return result == (int)System.Windows.MessageBoxResult.Yes;
     }
 
     private async Task<JToken> SendEngineRequestAsync(string method, JObject args)
