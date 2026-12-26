@@ -3,6 +3,7 @@
     'use strict';
     const t = window.claudeText;
     const post = message => window.acquireVsCodeApi().postMessage(message);
+    window.claudeBackToChat = () => post({ type: 'claude-back-to-chat' });
     const fields = [
         ['openOnStartup', t.startup, 'true', [['true', t.on], ['false', t.off]]],
         ['claude-model', t.defaultModel, 'sonnet', [

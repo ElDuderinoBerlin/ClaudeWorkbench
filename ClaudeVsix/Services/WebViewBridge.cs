@@ -28,6 +28,7 @@ internal sealed class WebViewBridge : IDisposable
     private readonly WorkerClient _engine;
     private string? _cliPath;
     internal string CurrentRoute { get; private set; } = "/";
+    private string _chatRoute = "/";
     private readonly Dictionary<string, (string Id, TaskCompletionSource<bool> Completion)> _activeTurns = new();
     private readonly HashSet<string> _replacingTurns = new();
     private readonly Dictionary<string, CancellationTokenSource> _suggestions = new();
@@ -72,7 +73,7 @@ internal sealed class WebViewBridge : IDisposable
         var previous = (string?)_state[LastChatKey];
         var chats = items.OfType<JObject>().Where(item => Guid.TryParse((string?)item["id"], out _)).ToList();
         var chat = chats.FirstOrDefault(item => (string?)item["id"] == previous) ?? chats.FirstOrDefault();
-        if (chat != null) CurrentRoute = "/local/" + (string)chat["id"]!;
+        if (chat != null) CurrentRoute = _chatRoute = "/local/" + (string)chat["id"]!;
     }
 
     private string Root
@@ -129,10 +130,16 @@ internal sealed class WebViewBridge : IDisposable
                 if (_shared[key] != null)
                     _post(new JObject { ["type"] = "shared-object-updated", ["key"] = key, ["value"] = _shared[key] });
                 break;
+            case "claude-back-to-chat":
+                CurrentRoute = _chatRoute;
+                _post(new JObject { ["type"] = "navigate-to-route", ["path"] = CurrentRoute });
+                break;
             case "show-settings":
             case "navigate-in-new-editor-tab":
             case "navigate-to-route":
                 CurrentRoute = (string?)message["path"] ?? (type == "show-settings" ? "/settings" : "/");
+                if (CurrentRoute == "/" || CurrentRoute.StartsWith("/local/", StringComparison.Ordinal))
+                    _chatRoute = CurrentRoute;
                 _post(new JObject { ["type"] = "navigate-to-route", ["path"] = CurrentRoute, ["state"] = message["state"] });
                 break;
             case "claude-auth-request":
@@ -280,7 +287,8 @@ internal sealed class WebViewBridge : IDisposable
             var result = await _engine.RequestAsync(method, args, method == "thread/start" ? Root : "");
             if (method is "thread/resume" or "turn/start" && (string?)args["threadId"] is { Length: > 0 } id)
             {
-                CurrentRoute = "/local/" + Uri.EscapeDataString(id);
+                _chatRoute = "/local/" + Uri.EscapeDataString(id);
+                if (!CurrentRoute.StartsWith("/settings", StringComparison.Ordinal)) CurrentRoute = _chatRoute;
                 if ((string?)_state[LastChatKey] != id) await SaveAsync(LastChatKey, new JValue(id));
             }
             return result;
