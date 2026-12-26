@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json.schemastore.org/vsix-publish",
+  "identity": {
+    "internalName": "ClaudeWorkbench"
+  },
+  "publisher": "MartinMartinsson",
+  "categories": ["Coding"],
+  "overview": "overview.md",
+  "priceCategory": "free",
+  "private": false,
+  "qna": true,
+  "repo": "https://github.com/ElDuderinoBerlin/ClaudeWorkbench"
+}

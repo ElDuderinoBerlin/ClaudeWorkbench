@@ -1,13 +1,23 @@
 # Claude Workbench for Visual Studio
 
+[![Visual Studio Marketplace](https://img.shields.io/badge/Visual_Studio_Marketplace-Install-5C2D91)](https://marketplace.visualstudio.com/items?itemName=MartinMartinsson.ClaudeWorkbench)
+[![GitHub release](https://img.shields.io/github/v/release/ElDuderinoBerlin/ClaudeWorkbench)](https://github.com/ElDuderinoBerlin/ClaudeWorkbench/releases)
+[![GitHub stars](https://img.shields.io/github/stars/ElDuderinoBerlin/ClaudeWorkbench?style=social)](https://github.com/ElDuderinoBerlin/ClaudeWorkbench/stargazers)
+
 ![Claude Workbench](ClaudeVsix/Resources/MarketplaceIcon.png)
 
 Claude Workbench is a standalone extension for Visual Studio 2022 and 2026 on Windows x64. It pairs the [Codex Workbench](https://github.com/ElDuderinoBerlin/CodexWorkbench) chat interface with your local Claude Code CLI. Each extension has its own VSIX and package IDs.
 
+## Screenshots
+
+| Chat with file attachments | General settings |
+| --- | --- |
+| <img src="marketplace/screenshots/claude.chat.png" width="440" alt="A Claude Workbench draft with five attached source files"> | <img src="marketplace/screenshots/claude.settings.png" width="440" alt="Language, change review, follow-up, and keyboard settings"> |
+
 ## Installation
 
 1. [Install Claude Code](https://code.claude.com/docs/en/setup) and sign in with `claude auth login`. The integration was tested with Claude Code 2.1.357.
-2. Install `Claude-Workbench-for-Visual-Studio-<VERSION>.vsix` and start Visual Studio.
+2. Install Claude Workbench from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=MartinMartinsson.ClaudeWorkbench) or download the VSIX from [GitHub Releases](https://github.com/ElDuderinoBerlin/ClaudeWorkbench/releases). Start Visual Studio.
 3. Open a solution. Claude Workbench opens automatically by default. You can also open it at any time from **View → Claude Workbench**.
 4. Click the gear icon and go to **General** to choose the interface language, how to send messages, and where to review changes. The **Claude Code** section contains the model and CLI settings.
 
@@ -18,6 +28,10 @@ Claude Workbench checks your sign-in status with `claude auth status --json`. If
 When Claude Workbench opens, it restores the last chat you opened from local history. If that chat is missing, it opens the most recently updated chat. If there is no history, it starts a new chat. Restoring a chat sends no request to Claude. Your next message uses the session's working directory and resumes the Claude Code session if a session ID is available.
 
 To stop the window from opening automatically when you load a solution, turn off **General → Claude Code → Open Claude Workbench on startup**. Opening the window manually still restores your last chat.
+
+## File attachments
+
+Drag files, folders, or projects from Solution Explorer into the chat. You can also drag files from Windows Explorer or use **+ → Add photos & files** to select multiple files. Long lists wrap into rows and scroll vertically. Use the **X** on a file to remove it from the draft.
 
 ## Context menus
 
@@ -103,7 +117,9 @@ The package check verifies the language files and tool window registrations. The
 
 The VSIX is at `ClaudeVsix\bin\Release\Claude-Workbench-for-Visual-Studio-<VERSION>.vsix`. The filename includes the full build version. Press F5 to launch the debug project in the experimental Visual Studio instance.
 
-[GitHub Actions](.github/workflows/build.yml) verifies the build and uploads the VSIX as an artifact. Pushing a tag with the full build version triggers a GitHub release.
+[GitHub Actions](.github/workflows/build.yml) verifies the build and uploads the VSIX as an artifact. Each push to `main` also creates a preview release. A matching version tag such as `v1.1.0.33` creates a stable release.
+
+The [Marketplace overview](marketplace/overview.md) and [publish manifest](marketplace/vs-publish.json) describe the public listing. To check a Release build locally, run `./scripts/Publish-Marketplace.ps1 -ValidateOnly`. To publish it, sign in with `VsixPublisher.exe login -publisherName MartinMartinsson` and run `./scripts/Publish-Marketplace.ps1`. The script uses the Visual Studio installation and its authenticated publisher account.
 
 ## Versioning
 

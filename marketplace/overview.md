@@ -1,0 +1,30 @@
+# Claude Workbench for Visual Studio
+
+Use Claude Code from a docked chat in Visual Studio 2022 and 2026 on Windows x64. Claude Workbench connects to your locally installed Claude Code CLI and uses your existing sign-in.
+
+## Work with your code
+
+- Open **View → Claude Workbench** to resume your last chat. Choose the model and reasoning effort in the composer.
+- Drag files, folders, or projects from Solution Explorer into the chat. Add files and images from Windows Explorer or use **+ → Add photos & files**.
+- Press **Alt+K** to add selected code to the draft. Press **Alt+7** to preview an inline edit and apply it when ready.
+- Right-click a selection, file, or project to explain code, write unit tests, review changes, or draft a commit message or pull request description.
+- Review file changes in the chat or in a Visual Studio comparison window. The separate window supports keeping, undoing, and redoing changes.
+- Check the five-hour and weekly usage limits when Claude Code reports them.
+
+![Claude Workbench chat with five attached source files and a draft request](https://raw.githubusercontent.com/ElDuderinoBerlin/ClaudeWorkbench/main/marketplace/screenshots/claude.chat.png)
+
+## Setup
+
+1. [Install Claude Code](https://code.claude.com/docs/en/setup) and run `claude auth login`.
+2. Install Claude Workbench and restart Visual Studio. Open a solution or select **View → Claude Workbench**.
+3. Open **General → Claude Code** to select a model, set the working directory, and choose file access. **Read only** is the default. Git is required for worktree comparisons.
+
+Choose English, German, Spanish, French, or Brazilian Portuguese under **General → Language**. Use **Back to chat** to return to the conversation.
+
+![Settings for language, change review, follow-up messages, and the send shortcut](https://raw.githubusercontent.com/ElDuderinoBerlin/ClaudeWorkbench/main/marketplace/screenshots/claude.settings.png)
+
+## Project and support
+
+Claude Workbench is an independent extension maintained by [Martin Martinsson](https://github.com/ElDuderinoBerlin). It builds on [Codex Workbench](https://github.com/ElDuderinoBerlin/CodexWorkbench) and [Codex Community Connector](https://github.com/rodrigojager/codex-visual-studio-extension) by Rodrigo Jager. Claude Code access is required and usage is subject to your account limits.
+
+[Source and setup](https://github.com/ElDuderinoBerlin/ClaudeWorkbench) · [Releases](https://github.com/ElDuderinoBerlin/ClaudeWorkbench/releases) · [Report an issue](https://github.com/ElDuderinoBerlin/ClaudeWorkbench/issues) · [Third-party notices](https://github.com/ElDuderinoBerlin/ClaudeWorkbench/blob/main/THIRD-PARTY-NOTICES.md)

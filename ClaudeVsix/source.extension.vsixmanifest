@@ -4,7 +4,9 @@
     <Identity Id="ElDuderinoBerlin.ClaudeWorkbench" Version="1.1.0.8" Language="en-US" Publisher="Martin Martinsson" />
     <DisplayName>Claude Workbench for Visual Studio</DisplayName>
     <Description>Use Claude Code in a docked Visual Studio chat with solution context, Markdown and optional file editing.</Description>
-    <MoreInfo>https://code.claude.com/docs/en/overview</MoreInfo>
+    <MoreInfo>https://github.com/ElDuderinoBerlin/ClaudeWorkbench</MoreInfo>
+    <GettingStartedGuide>https://github.com/ElDuderinoBerlin/ClaudeWorkbench#installation</GettingStartedGuide>
+    <ReleaseNotes>https://github.com/ElDuderinoBerlin/ClaudeWorkbench/releases</ReleaseNotes>
     <Icon>Resources\MarketplaceIcon.png</Icon>
     <Tags>claude;anthropic;ai;assistant;chat;visual studio;tool window</Tags>
   </Metadata>
