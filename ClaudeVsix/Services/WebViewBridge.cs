@@ -404,11 +404,13 @@ internal sealed class WebViewBridge : IDisposable
                 var values = new JObject
                 {
                     ["openOnStartup"] = (bool?)_state["openOnStartup"] != false,
-                    ["localeOverride"] = ClaudeLanguage.Preference(_state), ["composerEnterBehavior"] = _state["composerEnterBehavior"] ?? "enter",
+                    ["localeOverride"] = ClaudeLanguage.Preference(_state),
+                    ["composerEnterBehavior"] = ComposerBehavior,
                     ["followUpQueueMode"] = "queue", ["includeIdeContext"] = (bool?)_state["claude-context"] != false
                 };
                 return Task.FromResult<JToken>(new JObject { ["config"] = values, ["values"] = values });
             case "get-setting":
+                if (key == "composerEnterBehavior") return Task.FromResult<JToken>(new JObject { ["value"] = ComposerBehavior });
                 if (key == "openOnStartup") return Task.FromResult<JToken>(new JObject { ["value"] = (bool?)_state[key] != false });
                 if (key == "localeOverride") return Task.FromResult<JToken>(new JObject { ["value"] = ClaudeLanguage.Preference(_state) });
                 goto case "get-global-state";
@@ -417,6 +419,7 @@ internal sealed class WebViewBridge : IDisposable
                 return Task.FromResult<JToken>(new JObject { ["value"] = _state[key] });
             case "set-setting":
                 if (key == "localeOverride") return SetLanguageAsync((string?)args["value"]);
+                if (key == "composerEnterBehavior") return SetChoiceAsync(key, args["value"], "enter", "cmdIfMultiline", "ctrlEnter");
                 goto case "set-global-state";
             case "set-global-state":
                 if (!key.StartsWith("claude-", StringComparison.Ordinal)) SaveAsync(key, args["value"]).FileAndForget("ClaudeVsix/State");
@@ -447,6 +450,21 @@ internal sealed class WebViewBridge : IDisposable
             default:
                 return Task.FromResult<JToken>(new JObject());
         }
+    }
+
+    private string ComposerBehavior => (string?)_state["composerEnterBehavior"] switch
+    {
+        "cmdIfMultiline" => "cmdIfMultiline",
+        "ctrlEnter" => "ctrlEnter",
+        _ => "enter"
+    };
+
+    private async Task<JToken> SetChoiceAsync(string key, JToken? value, params string[] choices)
+    {
+        if (value?.Type != JTokenType.String || !choices.Contains((string)value!))
+            throw new InvalidOperationException(ClaudeLanguage.T("unsupported"));
+        await SaveAsync(key, value);
+        return new JObject { ["ok"] = true };
     }
 
     private async Task<JToken> SetLanguageAsync(string? value)
