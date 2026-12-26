@@ -42,11 +42,50 @@ try {
     $server.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"config/read","params":{}}')
     $config = Read-Reply $server | ConvertFrom-Json
     if ($config.result.config.sandbox_mode -ne 'read-only') { throw 'Expected read-only default' }
+    $server.StandardInput.WriteLine('{"jsonrpc":"2.0","id":4,"method":"account/read","params":{},"settings":{"claude-executable":"missing.exe"}}')
+    $account = Read-Reply $server | ConvertFrom-Json
+    if ($account.id -ne 4 -or !$account.error.message) { throw 'Missing CLI was accepted as an authenticated account' }
     $server.StandardInput.WriteLine('{"jsonrpc":"2.0","id":3,"method":"thread/read","params":{"threadId":"unknown"}}')
     $errorReply = Read-Reply $server | ConvertFrom-Json
     if ($errorReply.id -ne 3 -or !$errorReply.error.message) { throw 'Missing JSON-RPC error' }
 }
 finally { Stop-Worker $server }
+
+function Test-Review([string]$directory, [string]$file, [string]$patch) {
+    $bin = Join-Path $root "ClaudeVsix\bin\$Configuration\net472"
+    [Reflection.Assembly]::LoadFrom((Join-Path $bin 'Newtonsoft.Json.dll')) | Out-Null
+    $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $bin 'ClaudeWorkbench.dll'))
+    $diffType = $assembly.GetType('ClaudeVsix.Services.ClaudeDiffArtifactController', $true)
+    $parse = $diffType.GetMethod('Parse', [Reflection.BindingFlags]'Static,NonPublic')
+    $changes = @($parse.Invoke($null, @($patch)))
+    if ($changes.Count -ne 1) { throw 'Unexpected number of changed files' }
+    $gitType = $assembly.GetType('ClaudeVsix.Services.ClaudeGitService', $true)
+    $git = [Activator]::CreateInstance($gitType, $true)
+    $apply = $gitType.GetMethod('ApplyFileReviewAsync', [Reflection.BindingFlags]'Instance,NonPublic')
+    Add-Type -TypeDefinition @"
+using System.Threading.Tasks;
+public static class ReviewState {
+    public static Task<bool> Dirty(string path) => Task.FromResult(true);
+    public static Task<bool> Saved(string path) => Task.FromResult(false);
+}
+"@
+    $callbackType = [Func[string,Threading.Tasks.Task[bool]]]
+    $dirty = [Delegate]::CreateDelegate($callbackType, [ReviewState].GetMethod('Dirty'))
+    $saved = [Delegate]::CreateDelegate($callbackType, [ReviewState].GetMethod('Saved'))
+    $token = [Threading.CancellationToken]::None
+    $refusal = $apply.Invoke($git, @($directory, $changes[0], $true, $dirty, $token)).GetAwaiter().GetResult()
+    if (!$refusal -or [IO.File]::ReadAllText($file).Trim() -ne 'after') { throw 'Unsaved changes were overwritten' }
+    foreach ($undo in $true, $false) {
+        $errorText = $apply.Invoke($git, @($directory, $changes[0], $undo, $saved, $token)).GetAwaiter().GetResult()
+        if ($errorText) { throw $errorText }
+        $expected = if ($undo) { 'before' } else { 'after' }
+        if ([IO.File]::ReadAllText($file).Trim() -ne $expected) { throw 'Undo or redo failed' }
+    }
+    [IO.File]::WriteAllText($file, "changed independently`n")
+    $refusal = $apply.Invoke($git, @($directory, $changes[0], $true, $saved, $token)).GetAwaiter().GetResult()
+    if (!$refusal -or [IO.File]::ReadAllText($file).Trim() -ne 'changed independently') { throw 'Stale patch was applied' }
+    Write-Output 'Review checks passed'
+}
 
 $folder = [IO.Directory]::CreateTempSubdirectory('ClaudeWorkbench-test-')
 try {
@@ -54,6 +93,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Git init failed' }
     $file = Join-Path $folder.FullName 'sample.txt'
     [IO.File]::WriteAllText($file, "before`n")
+    git -C $folder.FullName config core.autocrlf false
     git -C $folder.FullName add -- sample.txt
     if ($LASTEXITCODE -ne 0) { throw 'Git add failed' }
     $index = Join-Path $folder.FullName '.git\index'
@@ -65,6 +105,7 @@ try {
         $snapshot.StandardInput.WriteLine('compare')
         $patch = Read-Reply $snapshot | ConvertFrom-Json
         if (!$patch.Contains('-before') -or !$patch.Contains('+after')) { throw 'Incorrect snapshot diff' }
+        Test-Review $folder.FullName $file $patch
         if ((Get-FileHash $index).Hash -ne $before) { throw 'Git index changed' }
     }
     finally { Stop-Worker $snapshot }
