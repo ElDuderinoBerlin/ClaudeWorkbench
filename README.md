@@ -1,95 +1,95 @@
-# Claude Workbench für Visual Studio
+# Claude Workbench for Visual Studio
 
 ![Claude Workbench](ClaudeVsix/Resources/MarketplaceIcon.png)
 
-Eigenständiges Add-in für Visual Studio 2022 und 2026 unter Windows x64. Claude Workbench verwendet die Chat-Oberfläche von [Codex Workbench](https://github.com/ElDuderinoBerlin/CodexWorkbench) mit der lokal installierten Claude-Code-CLI. Beide Erweiterungen haben eigene VSIX- und Paket-IDs.
+Claude Workbench is a standalone extension for Visual Studio 2022 and 2026 on Windows x64. It pairs the [Codex Workbench](https://github.com/ElDuderinoBerlin/CodexWorkbench) chat interface with your local Claude Code CLI. Each extension has its own VSIX and package IDs.
 
 ## Installation
 
-1. [Claude Code installieren](https://code.claude.com/docs/en/setup) und mit `claude auth login` anmelden. Die Integration wurde mit Version 2.1.357 getestet.
-2. `Claude-Workbench-for-Visual-Studio-<VERSION>.vsix` installieren und Visual Studio starten.
-3. Eine Lösung öffnen. Claude Workbench öffnet sich standardmäßig automatisch. Über **Ansicht → Claude Workbench** lässt sich das Fenster jederzeit aufrufen.
-4. Über das Zahnrad unter **Allgemein** die Sprache, das Senden von Nachrichten und die Anzeige von Änderungen einstellen. Der Abschnitt **Claude Code** enthält die Modell- und CLI-Vorgaben.
+1. [Install Claude Code](https://code.claude.com/docs/en/setup) and sign in with `claude auth login`. The integration was tested with Claude Code 2.1.357.
+2. Install `Claude-Workbench-for-Visual-Studio-<VERSION>.vsix` and start Visual Studio.
+3. Open a solution. Claude Workbench opens automatically by default. You can also open it at any time from **View → Claude Workbench**.
+4. Click the gear icon and go to **General** to choose the interface language, how to send messages, and where to review changes. The **Claude Code** section contains the model and CLI settings.
 
-Claude Workbench prüft die Anmeldung über `claude auth status --json`. Bei fehlender oder abgelaufener Anmeldung startet **Anmelden** den CLI-Dialog. **Prüfen** liest den Status erneut ein. Die Kontingentanzeige zeigt den gemeldeten Tarif.
+Claude Workbench checks your sign-in status with `claude auth status --json`. If you are signed out or your session has expired, select **Sign in** to start the CLI sign-in flow. Select **Check** to refresh the status. The usage panel shows the plan reported by Claude Code.
 
-## Chat fortsetzen
+## Resume a chat
 
-Beim Öffnen stellt Claude Workbench den zuletzt geöffneten Chat aus der lokalen Historie wieder her. Fehlt dieser Eintrag, erscheint der zuletzt aktualisierte Chat. Ohne Verlauf öffnet sich ein neuer Chat. Beim Wiederherstellen wird keine Anfrage gesendet. Die nächste Nachricht verwendet den Arbeitsordner der Sitzung und setzt die Claude-Code-Sitzung fort, sofern eine Sitzungs-ID vorliegt.
+When Claude Workbench opens, it restores the last chat you opened from local history. If that chat is missing, it opens the most recently updated chat. If there is no history, it starts a new chat. Restoring a chat sends no request to Claude. Your next message uses the session's working directory and resumes the Claude Code session if a session ID is available.
 
-Unter **Allgemein → Claude Code → Claude Workbench beim Start öffnen** lässt sich das automatische Öffnen beim Laden einer Lösung deaktivieren. Beim manuellen Öffnen bleibt die Wiederherstellung aktiv.
+To stop the window from opening automatically when you load a solution, turn off **General → Claude Code → Open Claude Workbench on startup**. Opening the window manually still restores your last chat.
 
-## Kontextmenüs
+## Context menus
 
-Im Editor öffnet **Mit Claude inline bearbeiten…** (Alt+7) eine Eingabe für die markierte Passage oder die aktuelle Zeile. Claude liefert eine Vorschau. Erst **Übernehmen** ersetzt den Text. Bei zwischenzeitlichen Änderungen muss der Vorschlag neu erstellt werden. **Auswahl zu Claude hinzufügen** (Alt+K) fügt die Auswahl mit Dateipfad in den Chatentwurf ein.
+In the editor, **Edit with Claude Inline…** (Alt+7) opens a prompt for the selected text or the current line. Claude previews the replacement. Select **Apply** to replace the text. If the text changes while you are reviewing the preview, generate a new suggestion. **Add Selection to Claude** (Alt+K) adds the selection and file path to your chat draft.
 
-Im Editor und im Projektmappen-Explorer bietet das Untermenü **Claude Workbench** folgende Aktionen.
+The **Claude Workbench** submenu in the editor and Solution Explorer offers these commands.
 
-- **Zu Claude hinzufügen** ergänzt den Entwurf um die Auswahl oder die Datei- und Projektpfade.
-- **Erklären**, **Unit-Tests schreiben** und **Code prüfen** verwenden den gewählten Code oder die ausgewählten Elemente.
-- **Änderungen prüfen** prüft vorgemerkte und weitere Änderungen an versionierten Dateien.
-- **Commit-Nachricht vorschlagen** berücksichtigt zuerst die vorgemerkten Änderungen. Ist der Index leer, verwendet Claude die Änderungen im Arbeitsverzeichnis.
-- **Pull-Request-Beschreibung schreiben** vergleicht den aktuellen Branch mit dem ermittelten Basisbranch. Fehlt ein Branch-Diff, dienen lokale Änderungen als Grundlage.
+- **Add to Claude** adds the selection or the selected file and project paths to your draft.
+- **Explain**, **Write Unit Tests**, and **Review** use the selected code or items.
+- **Review Changes** reviews staged and other changes to tracked files.
+- **Suggest Commit Message** uses staged changes first. If the index is empty, Claude uses changes in the working tree.
+- **Write Pull Request Description** compares the current branch with the detected base branch. If the comparison yields no diff, Claude uses local changes.
 
-Die Analysebefehle starten bei leerer Eingabe eine Chat-Anfrage. Bei einem vorhandenen Entwurf ergänzen sie den Text zur Prüfung. Commit-Nachricht und Pull-Request-Beschreibung erscheinen als Vorschläge im Chat.
+Analysis commands send a request when the input field is empty. If you already have a draft, they append the text for you to review before sending. Suggested commit messages and pull request descriptions appear in the chat.
 
-## Architektur
+## Architecture
 
 ```mermaid
 flowchart LR
     Host["Visual Studio · VSSDK · .NET Framework 4.7.2"]
-    Browser["WebView2 · Chat und Einstellungen"]
+    Browser["WebView2 · Chat and settings"]
     Engine["ClaudeWorker.exe · .NET 11 · app-server"]
     Claude["Claude Code · print · stream-json"]
-    Snapshot["ClaudeWorker.exe · Git-Snapshots"]
+    Snapshot["ClaudeWorker.exe · Git snapshots"]
     FollowUp["ClaudeWorker.exe · follow-up-suggestion"]
     Host <-->|WebView2| Browser
-    Host <-->|JSON-RPC über stdin und stdout| Engine
-    Engine <-->|Standardstreams| Claude
+    Host <-->|JSON-RPC over stdin and stdout| Engine
+    Engine <-->|Standard streams| Claude
     Host --> Snapshot
     Host --> FollowUp
     FollowUp --> Claude
 ```
 
-Der VSIX-Host verwaltet WebView2, den IDE-Kontext und die native Inline-Diff-Ansicht. Er startet den gebündelten, eigenständig ausführbaren .NET-11-Worker. Dieser übersetzt die Chat-Anfragen in Claude-Code-Aufrufe, liefert Textabschnitte als Ereignisse zurück und verwendet für Folgefragen die Claude-Sitzungs-ID. Beim Schließen des Eingangs bricht der Worker aktive Anfragen ab und beendet den CLI-Prozessbaum.
+The VSIX host manages WebView2, IDE context, and the native inline diff view. It starts the bundled, self-contained .NET 11 worker. The worker translates chat requests into Claude Code CLI calls, streams text chunks back as events, and uses the Claude session ID for follow-up messages. When stdin closes, the worker cancels active requests and terminates the CLI process tree.
 
-Für Schreibzugriffe startet der Host einen separaten Worker, der den Git-Arbeitsbaum vor und nach der Anfrage mit einem temporären Index und Objektspeicher vergleicht. Der native Vergleich unterstützt Keep, Keep All, Undo und Redo. Optionale KI-Folgevorschläge verwenden einen weiteren isolierten Worker.
+For requests with write access, the host starts a separate worker that compares the Git working tree before and after the request using a temporary index and object store. The native comparison window supports **Keep**, **Keep All**, **Undo**, and **Redo**. Optional AI-generated follow-up suggestions run in another isolated worker.
 
-## Kontingent
+## Usage limits
 
-Der äußere orange Ring zeigt das Fünf-Stunden-Limit, der innere blaue Ring das Wochenlimit. Beim Darüberfahren oder mit Tastaturfokus erscheinen beide Prozentwerte. Ein Klick öffnet die Details mit Rücksetzzeiten und dem Zeitpunkt der letzten Aktualisierung. Bei einer Warnung von Claude Code oder ab 90 Prozent erscheint ein ausblendbarer Hinweis über dem Eingabefeld.
+The outer orange ring shows usage against the five-hour limit. The inner blue ring shows weekly usage. Hover over the indicator or focus it with the keyboard to see both percentages. Click it to see the reset times and the last update. A dismissible warning appears above the input field when Claude Code reports a warning or usage reaches 90%.
 
-Claude Workbench aktualisiert die Werte mit den `rate_limit_event`-Ereignissen der laufenden Chat-Anfragen. Die zuletzt gemeldeten Werte bleiben bis zum Ablauf des jeweiligen Zeitfensters sichtbar. Fehlende Angaben erscheinen als Strich. Die Anzeige selbst löst keine Modellanfrage aus. [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/python)
+Claude Workbench updates the display from `rate_limit_event` events during chat requests. The last reported values remain visible until the corresponding time window expires. A dash indicates missing data. Opening the usage panel sends no model request. [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/python)
 
-## Einstellungen
+## Settings
 
-| Einstellung | Verhalten |
+| Setting | Behavior |
 | --- | --- |
-| Standardmodell | Sonnet, Opus, Haiku und Fable, wenn Claude Code das Modell anbietet und der Tarif oder bestätigtes Nutzungsguthaben den Zugriff erlaubt. Das Modell lässt sich auch im Eingabefeld wählen. |
-| Denkaufwand | Die Auswahl folgt dem Modellangebot der CLI. Je nach Modell stehen Niedrig, Mittel, Hoch, Sehr hoch und Maximal zur Verfügung. |
-| Nachricht senden | Enter sendet direkt. Bei mehrzeiligen Nachrichten kann Strg+Enter erforderlich sein. Die dritte Option verlangt immer Strg+Enter. |
-| Folgefragen | Die Warteschlange sendet nach Abschluss der laufenden Anfrage. **Abbrechen und neu senden** beendet den laufenden Prozess und startet anschließend die nächste Anfrage. |
-| Änderungsprüfung | Änderungen einer bearbeitenden Anfrage erscheinen im Chat oder im separaten Visual-Studio-Vergleichsfenster. Das separate Fenster ist die Voreinstellung. |
-| Dateizugriff | Nur lesen, planen oder bearbeiten. Standardmäßig ist nur Lesen aktiv. |
-| IDE-Kontext | Aktive Datei, Textauswahl und offene Tabs für den Chat bereitstellen. |
-| Maximale Schritte | CLI-Standard oder 5, 10, 25 beziehungsweise 50 Schritte je Anfrage. |
-| Arbeitsordner | Aktuelle Lösung oder explizit gewähltes Verzeichnis. |
-| Claude Code CLI | Automatische Erkennung oder vollständiger Pfad zu `claude.exe`. |
-| Sprache | Ein gemeinsamer Regler unter **Allgemein → Sprache** für Chat, Einstellungen, Kontingent, Menüs und Dialoge. Deutsch, Englisch, Spanisch, Französisch und Portugiesisch (Brasilien). Die automatische Auswahl folgt der Sprache der IDE und verwendet Englisch als Rückfall. |
-| Claude Workbench beim Start öffnen | Beim Laden einer Lösung den letzten Chat anzeigen. Standardmäßig aktiviert. |
-| Visual Studio | Tooltips, Folgevorschläge, optionale KI-Vorschläge und Diagnoseprotokolle. |
+| Default model | Choose Sonnet, Opus, or Haiku. Fable appears when Claude Code offers it and your plan or confirmed usage credits allow access. You can also choose a model in the chat input area. |
+| Reasoning effort | The CLI reports which levels each model supports. Available levels can include Low, Medium, High, Very high, and Maximum. |
+| Send message | Choose Enter, Ctrl+Enter for multiple lines, or Always Ctrl+Enter. |
+| Follow-ups | **Queue** sends the next message after the current request finishes. **Stop and send** stops the running process, then starts the next request. |
+| Review changes | Show file changes from an editing request **In chat** or in a **Separate window** in Visual Studio. The separate comparison window is the default. |
+| File access | Choose Read only, Plan, or Read and edit. Read only is the default. |
+| IDE context | Include the active file, selected text, and open tabs in the chat context. |
+| Maximum turns per request | Use the CLI default or choose 5, 10, 25, or 50 turns. |
+| Working directory | Use the current solution or select a directory. |
+| Claude Code CLI | Detect the executable automatically or specify the full path to `claude.exe`. |
+| Language | **General → Language** controls the chat, settings, usage panel, menus, and dialogs. Choose German, English, Spanish, French, or Portuguese (Brazil). Automatic selection follows the IDE language and falls back to English. |
+| Open Claude Workbench on startup | Show the last chat when a solution loads. Enabled by default. |
+| Visual Studio | Configure tooltips, follow-up suggestions, optional AI-generated suggestions, and diagnostic logging. |
 
-Ein Modellwechsel im Chat oder in den Einstellungen gilt für die nächste Anfrage. Claude Workbench übergibt die Auswahl mit `--model` und `--effort` an die CLI. Bei einer bestehenden Sitzung kommt `--resume` hinzu. Die laufende Anfrage behält ihre ursprüngliche Auswahl.
+Changing the model in the chat or settings takes effect on the next request. Claude Workbench passes the selection to the CLI with `--model` and `--effort`. For an existing session, it also passes `--resume`. The current request keeps its original settings.
 
-Die CLI läuft im eingeschränkten Modus. `Read`, `Glob` und `Grep` stehen für die Analyse bereit. Bei aktivierter Bearbeitung kommen `Edit` und `Write` hinzu. Shell-Befehle und MCP sind deaktiviert. KI-Folgevorschläge sind standardmäßig aus und erzeugen bei Aktivierung zusätzliche Modellanfragen. [Claude Code CLI-Referenz](https://code.claude.com/docs/en/cli-reference)
+The CLI runs in restricted mode. `Read`, `Glob`, and `Grep` are available for analysis. Enabling editing also allows `Edit` and `Write`. Shell commands and MCP are disabled. AI-generated follow-up suggestions are off by default and generate additional model requests when enabled. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 
-Claude Workbench speichert Einstellungen und Chatverläufe lokal unter `%LOCALAPPDATA%\ClaudeVsix`. Claude Code verwaltet seine eigenen Sitzungstranskripte. **Ansicht → Claude-Laufzeitdiagnose** zeigt Worker-Version, PID, CLI-Pfad und den letzten Startfehler.
+Claude Workbench stores settings and chat history locally in `%LOCALAPPDATA%\ClaudeVsix`. Claude Code manages its own session transcripts. **View → Claude Runtime Diagnostics** shows the worker version, process ID, CLI path, and last startup error.
 
-## Build und Prüfung
+## Build and verification
 
-Erforderlich sind Visual Studio mit der Workload **Visual Studio-Erweiterungsentwicklung**, das .NET Framework 4.7.2 Targeting Pack, Git, PowerShell 7 und das .NET SDK aus [global.json](global.json).
+You need Visual Studio with the **Visual Studio extension development** workload, the .NET Framework 4.7.2 targeting pack, Git, PowerShell 7, and the .NET SDK specified in [global.json](global.json).
 
-In der Developer PowerShell für Visual Studio ausführen
+Run these commands in Developer PowerShell for Visual Studio.
 
 ```powershell
 msbuild ClaudeWorkbench.sln /restore /p:Configuration=Release /p:RestoreLockedMode=true
@@ -99,20 +99,20 @@ dotnet run --file scripts/Test-Account.cs -c Release
 dotnet run --file scripts/Test-Quota.cs -c Release
 ```
 
-Die Paketprüfung kontrolliert die Sprachdateien und die Registrierung der Fenster. Die Worker-Tests prüfen die Anmeldung, Modellverfügbarkeit, Denkstufen, Sitzungsargumente und die Vollständigkeit des Sprachkatalogs. Für einen Oberflächentest unter **Allgemein → Sprache** die fünf Sprachen nacheinander auswählen. Nach jedem Wechsel die Beschriftungen im Chat, in den Einstellungen und in der Kontingentanzeige prüfen. Anschließend einen älteren Chat öffnen und Visual Studio mit einer Lösung neu starten. Dieser Chat sollte wieder sichtbar sein.
+The package check verifies the language files and tool window registrations. The worker tests cover sign-in, model availability, reasoning levels, session arguments, and translation coverage. To check the interface, select each of the five languages under **General → Language**. After each switch, check the labels in the chat, settings, and usage panel. Then open an older chat and restart Visual Studio with a solution. That chat should reappear.
 
-Die VSIX liegt unter `ClaudeVsix\bin\Release\Claude-Workbench-for-Visual-Studio-<VERSION>.vsix`. Der Dateiname enthält die vollständige Build-Version. Mit F5 startet das Debug-Projekt in der experimentellen Visual-Studio-Instanz.
+The VSIX is at `ClaudeVsix\bin\Release\Claude-Workbench-for-Visual-Studio-<VERSION>.vsix`. The filename includes the full build version. Press F5 to launch the debug project in the experimental Visual Studio instance.
 
-[GitHub Actions](.github/workflows/build.yml) prüft den Build und stellt die VSIX als Artefakt bereit. Ein Tag mit der vollständigen Build-Version löst eine GitHub-Veröffentlichung aus.
+[GitHub Actions](.github/workflows/build.yml) verifies the build and uploads the VSIX as an artifact. Pushing a tag with the full build version triggers a GitHub release.
 
-## Versionierung
+## Versioning
 
-Die Version besteht aus Hauptversion, Nebenversion, Patch und Revision. Der Ausgangspunkt ist `1.1.0.8` mit acht erfolgreichen Builds bis einschließlich Commit `5b8c650`. Der erste Commit danach erhält `1.1.0.9`.
+The version consists of major, minor, patch, and revision numbers. The baseline is `1.1.0.8`, representing eight successful builds through commit `5b8c650`. The first commit after that baseline has version `1.1.0.9`.
 
-Jeder weitere Commit auf `main` erhöht die Revision um eins. Ein Merge zählt als ein Commit auf der Hauptlinie. Wiederholte Builds desselben Commits behalten dieselbe Version. Der Build benötigt die Git-Historie bis zum Ausgangspunkt. GitHub Actions lädt dafür die vollständige Historie.
+Each subsequent commit on `main` increments the revision by one. A merge counts as one commit on the main branch. Rebuilding the same commit produces the same version. The build needs Git history back to the baseline. GitHub Actions fetches the full history for this purpose.
 
-`Directory.Build.targets` liest die Basisversion aus `ClaudeVsix\source.extension.vsixmanifest` und addiert die Anzahl der Commits auf der ersten Elternlinie seit dem Ausgangspunkt. Die berechnete Version steht im Paketmanifest, im Dateinamen, in den Assemblies und in der Diagnoseanzeige. Für eine Veröffentlichung muss der Tag genau dieser Version mit vorangestelltem `v` entsprechen.
+`Directory.Build.targets` reads the baseline version from `ClaudeVsix\source.extension.vsixmanifest` and adds the number of commits along the first-parent history since the baseline. The resulting version appears in the package manifest, filename, assemblies, and diagnostics. To publish a release, use a tag that matches this version exactly with a leading `v`.
 
-## Herkunft
+## Credits
 
-Die Visual-Studio-Integration basiert auf Codex Workbench von Martin Martinsson und dem [Codex Community Connector](https://github.com/rodrigojager/codex-visual-studio-extension) von Rodrigo Jager. Die [MIT-Lizenz](LICENSE), [Hinweise zum WebView-Bundle](ClaudeVsix/UI/Webview/SOURCE.md) und [Drittanbieterhinweise](THIRD-PARTY-NOTICES.md) dokumentieren die jeweiligen Bestandteile.
+The Visual Studio integration is based on Codex Workbench by Martin Martinsson and the [Codex Community Connector](https://github.com/rodrigojager/codex-visual-studio-extension) by Rodrigo Jager. The [MIT license](LICENSE), [WebView bundle notes](ClaudeVsix/UI/Webview/SOURCE.md), and [third-party notices](THIRD-PARTY-NOTICES.md) document the respective components.
