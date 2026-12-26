@@ -12,12 +12,12 @@ namespace ClaudeVsix.Services;
 internal sealed class ClaudeShellTurnDiffs : IDisposable
 {
     private readonly ClaudeGitService _git;
-    private readonly Func<string, string, ClaudeDiffArtifactController.PatchIndex, Task> _show;
+    private readonly Func<string, string, string, string, ClaudeDiffArtifactController.PatchIndex, Task> _show;
     private readonly object _gate = new();
     private readonly List<Turn> _active = new();
     private bool _disposed;
 
-    internal ClaudeShellTurnDiffs(ClaudeGitService git, Func<string, string, ClaudeDiffArtifactController.PatchIndex, Task> show)
+    internal ClaudeShellTurnDiffs(ClaudeGitService git, Func<string, string, string, string, ClaudeDiffArtifactController.PatchIndex, Task> show)
     {
         _git = git;
         _show = show;
@@ -123,11 +123,12 @@ internal sealed class ClaudeShellTurnDiffs : IDisposable
             snapshot = state.Snapshot;
         }
 
+        string? diff = null;
         ClaudeDiffArtifactController.PatchIndex? patch = null;
         try
         {
             using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            var diff = await snapshot.CompareAsync(budget.Token).ConfigureAwait(false);
+            diff = await snapshot.CompareAsync(budget.Token).ConfigureAwait(false);
             if (diff is null) return;
             patch = ClaudeDiffArtifactController.Index(diff, budget.Token);
         }
@@ -149,7 +150,7 @@ internal sealed class ClaudeShellTurnDiffs : IDisposable
         {
             if (_disposed || state.Skip || patch is null || patch.Paths.Count == 0) return;
         }
-        await _show(threadId, state.Root, patch).ConfigureAwait(false);
+        await _show(threadId, turnId, state.Root, diff!, patch).ConfigureAwait(false);
     }
 
     internal void Stop(Turn? turn)

@@ -377,9 +377,18 @@ internal sealed class WebViewBridge : IDisposable
         _post(new JObject { ["type"] = "claude-quota-state", ["limits"] = _state[QuotaKey] ?? new JObject() });
     }
 
-    private async Task ShowDiffAsync(string threadId, string root, ClaudeDiffArtifactController.PatchIndex patch)
+    private async Task ShowDiffAsync(string threadId, string turnId, string root, string diff, ClaudeDiffArtifactController.PatchIndex patch)
     {
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        if (ReviewDelivery == "inline")
+        {
+            _post(new JObject
+            {
+                ["type"] = "mcp-notification", ["hostId"] = "local", ["method"] = "turn/diff/updated",
+                ["params"] = new JObject { ["threadId"] = threadId, ["turnId"] = turnId, ["diff"] = diff }
+            });
+            return;
+        }
         _diffs.Show(threadId, patch, root);
     }
 
@@ -415,11 +424,12 @@ internal sealed class WebViewBridge : IDisposable
                 {
                     ["openOnStartup"] = (bool?)_state["openOnStartup"] != false,
                     ["localeOverride"] = ClaudeLanguage.Preference(_state),
-                    ["composerEnterBehavior"] = ComposerBehavior,
+                    ["composerEnterBehavior"] = ComposerBehavior, ["reviewDelivery"] = ReviewDelivery,
                     ["followUpQueueMode"] = "queue", ["includeIdeContext"] = (bool?)_state["claude-context"] != false
                 };
                 return Task.FromResult<JToken>(new JObject { ["config"] = values, ["values"] = values });
             case "get-setting":
+                if (key == "reviewDelivery") return Task.FromResult<JToken>(new JObject { ["value"] = ReviewDelivery });
                 if (key == "composerEnterBehavior") return Task.FromResult<JToken>(new JObject { ["value"] = ComposerBehavior });
                 if (key == "openOnStartup") return Task.FromResult<JToken>(new JObject { ["value"] = (bool?)_state[key] != false });
                 if (key == "localeOverride") return Task.FromResult<JToken>(new JObject { ["value"] = ClaudeLanguage.Preference(_state) });
@@ -429,6 +439,7 @@ internal sealed class WebViewBridge : IDisposable
                 return Task.FromResult<JToken>(new JObject { ["value"] = _state[key] });
             case "set-setting":
                 if (key == "localeOverride") return SetLanguageAsync((string?)args["value"]);
+                if (key == "reviewDelivery") return SetChoiceAsync(key, args["value"], "inline", "detached");
                 if (key == "composerEnterBehavior") return SetChoiceAsync(key, args["value"], "enter", "cmdIfMultiline", "ctrlEnter");
                 goto case "set-global-state";
             case "set-global-state":
@@ -461,6 +472,8 @@ internal sealed class WebViewBridge : IDisposable
                 return Task.FromResult<JToken>(new JObject());
         }
     }
+
+    private string ReviewDelivery => (string?)_state["reviewDelivery"] == "inline" ? "inline" : "detached";
 
     private string ComposerBehavior => (string?)_state["composerEnterBehavior"] switch
     {
