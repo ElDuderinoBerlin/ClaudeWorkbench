@@ -59,7 +59,7 @@ internal static class ClaudeClient
     public static async Task<ClaudeReply> SendAsync(
         string directory, string prompt, string model, bool allowEdits, Guid? session,
         IProgress<string> progress, CancellationToken cancellation, JObject settings, bool suggestion = false,
-        Action<JObject>? onQuota = null)
+        Action<JObject>? onQuota = null, bool inlineEdit = false)
     {
         cancellation.ThrowIfCancellationRequested();
         var executable = ResolveExecutable(settings);
@@ -74,6 +74,12 @@ internal static class ClaudeClient
             StandardOutputEncoding = Utf8,
             StandardErrorEncoding = Utf8
         };
+
+        if (inlineEdit)
+        {
+            const string schema = """{"type":"object","properties":{"replacement":{"type":"string"}},"required":["replacement"],"additionalProperties":false}""";
+            start.Arguments += " --json-schema \"" + schema.Replace("\"", "\\\"") + "\"";
+        }
 
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Claude Code konnte nicht starten.");
         using var registration = cancellation.Register(() => Stop(process));
@@ -138,7 +144,11 @@ internal static class ClaudeClient
                     {
                         throw new InvalidDataException("Claude Code hat ein unvollständiges Ergebnis geliefert.");
                     }
-                    reply = new ClaudeReply(id, result, message["permission_denials"]?.HasValues == true);
+                    reply = new ClaudeReply(id, result, message["permission_denials"]?.HasValues == true)
+                    {
+                        Replacement = message["structured_output"] is JObject structured && structured["replacement"]?.Type == JTokenType.String
+                            ? (string?)structured["replacement"] : null
+                    };
                     break;
             }
         }
@@ -168,4 +178,5 @@ internal sealed class ClaudeReply
     public Guid Session { get; }
     public string Text { get; }
     public bool Denied { get; }
+    public string? Replacement { get; init; }
 }

@@ -10,7 +10,7 @@ var events = """
 {"type":"rate_limit_event","rate_limit_info":{"rateLimitType":"seven_day","utilization":0,"resetsAt":1900100000}}
 {"type":"rate_limit_event","rate_limit_info":{"rateLimitType":"five_hour","utilization":-1,"resetsAt":"invalid"}}
 {"type":"rate_limit_event","rate_limit_info":{"rateLimitType":"five_hour","status":"rejected","resetsAt":1900000000}}
-{"type":"result","subtype":"success","session_id":"53d6720f-a0b8-48a0-964b-d900ccacf08d","is_error":false,"result":"OK"}
+{"type":"result","subtype":"success","session_id":"53d6720f-a0b8-48a0-964b-d900ccacf08d","is_error":false,"result":"OK","structured_output":{"replacement":"  int a = 2;\n"}}
 """;
 
 var client = Type.GetType("ClaudeWorker.ClaudeClient, ClaudeWorker", throwOnError: true)!;
@@ -18,6 +18,11 @@ var method = client.GetMethod("ReadEventsAsync", BindingFlags.Static | BindingFl
 var received = new List<JObject>();
 var task = (Task)method.Invoke(null, [new StringReader(events), new Progress<string>(), (Action<JObject>)received.Add])!;
 await task;
+var replyType = Type.GetType("ClaudeWorker.ClaudeReply, ClaudeWorker", throwOnError: true)!;
+var replyTask = Type.GetType("System.Threading.Tasks.Task`1[[ClaudeWorker.ClaudeReply, ClaudeWorker]]", throwOnError: true)!;
+var reply = replyTask.GetProperty("Result")!.GetValue(task)!;
+if ((string?)replyType.GetProperty("Replacement")!.GetValue(reply) != "  int a = 2;\n")
+    throw new Exception("Inline replacement lost whitespace or line endings");
 if (received.Count != 3) throw new Exception("Unexpected quota event count");
 var combined = received[0];
 if ((int?)combined["five_hour"]?["percent"] != 92 || (bool?)combined["five_hour"]?["warning"] != true

@@ -6,6 +6,7 @@ namespace ClaudeVsix.Services;
 
 internal static class ClaudeWorkerProcess
 {
+    internal const string InlineEditMode = "inline-edit";
     internal const string AppServerMode = "app-server";
     internal const string FollowUpSuggestionMode = "follow-up-suggestion";
 
