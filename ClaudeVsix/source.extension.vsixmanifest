@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <Metadata>
-    <Identity Id="ElDuderinoBerlin.ClaudeWorkbench" Version="1.1.0.8" Language="en-US" Publisher="Martin Martinsson" />
+    <Identity Id="ElDuderinoBerlin.ClaudeWorkbench" Version="1.1.8" Language="en-US" Publisher="Martin Martinsson" />
     <DisplayName>Claude Workbench for Visual Studio</DisplayName>
     <Description>Use Claude Code in a docked Visual Studio chat with solution context, Markdown and optional file editing.</Description>
     <MoreInfo>https://github.com/ElDuderinoBerlin/ClaudeWorkbench</MoreInfo>

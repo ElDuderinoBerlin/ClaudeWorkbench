@@ -19,7 +19,7 @@ if ((Get-FileHash -LiteralPath $package).Hash -ne (Get-FileHash -LiteralPath $ve
     throw 'The selected package does not match the verified Release build.'
 }
 
-$version = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $root 'ClaudeVsix\bin\Release\net472\ClaudeWorkbench.dll')).Version
+$version = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $root 'ClaudeVsix\bin\Release\net472\ClaudeWorkbench.dll')).Version.ToString(3)
 $item = "$($manifest.publisher).$($manifest.identity.internalName)"
 Write-Host "Marketplace item $item, version $version"
 if ($ValidateOnly) { return }

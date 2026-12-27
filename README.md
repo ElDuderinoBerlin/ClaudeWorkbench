@@ -158,17 +158,17 @@ The package check verifies the language files and tool window registrations. The
 
 The VSIX is at `ClaudeVsix\bin\Release\Claude-Workbench-for-Visual-Studio-<VERSION>.vsix`. The filename includes the full build version. Press F5 to launch the debug project in the experimental Visual Studio instance.
 
-[GitHub Actions](.github/workflows/build.yml) verifies the build and uploads the VSIX as an artifact. Each push to `main` also creates a preview release. A matching version tag such as `v1.1.0.33` creates a stable release.
+[GitHub Actions](.github/workflows/build.yml) verifies the build and uploads the VSIX as an artifact. Each push to `main` also creates a preview release. A matching version tag such as `v1.1.64` creates a stable release.
 
 The [Marketplace overview](marketplace/overview.md) and [publish manifest](marketplace/vs-publish.json) describe the public listing. To check a Release build locally, run `./scripts/Publish-Marketplace.ps1 -ValidateOnly`. To publish it, sign in with `VsixPublisher.exe login -publisherName MartinMartinsson` and run `./scripts/Publish-Marketplace.ps1`. The script uses the Visual Studio installation and its authenticated publisher account.
 
 ## Versioning
 
-The version uses the four .NET components **Major.Minor.Build.Revision**. The first three come from `ClaudeVsix\source.extension.vsixmanifest` and stay at `1.1.0`. The build number sets the revision only. For example, `/p:BuildNumber=63` produces `1.1.0.63`.
+Claude Workbench uses the same version format as Codex Workbench. The VSIX manifest, filename, GitHub tag and diagnostics use three components. For build number 64, the package version is `1.1.64` and the assembly and worker file versions are `1.1.64.0`.
 
-Without an explicit build number, `Directory.Build.targets` adds the first-parent commit count since `5b8c650` to the baseline revision of 8. Each commit on `main` increments the revision by one. A merge counts as one commit. GitHub Actions fetches the full history so the branch and tag builds of the same commit produce the same version.
+By default, `Directory.Build.targets` adds the first-parent commit count since `5b8c650` to the baseline of 8 in `ClaudeVsix\source.extension.vsixmanifest`. Each commit on `main` increments the build number by one. A merge counts as one commit. GitHub Actions fetches the full history so the branch and tag builds of the same commit produce the same version.
 
-To override the number for a local build, pass `/p:BuildNumber=N` to MSBuild. Use a whole number from 0 to 65534. The package manifest, filename, assemblies, worker and diagnostics use the same version. To verify the revision, run `./scripts/Test-VsixPackage.ps1 -ExpectedRevision N`. For a stable release, use a matching tag such as `v1.1.0.63`.
+To override the number for a local build, pass `/p:BuildNumber=N` to MSBuild. Use a whole number from 0 to 65534. To verify the package, run `./scripts/Test-VsixPackage.ps1 -ExpectedBuildNumber N`. For a stable release, use a matching tag such as `v1.1.64`.
 
 ## Credits
 

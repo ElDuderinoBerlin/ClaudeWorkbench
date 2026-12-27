@@ -2,19 +2,20 @@
 param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
-    [int]$ExpectedRevision = -1
+    [int]$ExpectedBuildNumber = -1
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $bin = Join-Path $root "ClaudeVsix\bin\$Configuration\net472"
-$version = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $bin 'ClaudeWorkbench.dll')).Version.ToString()
+$assemblyVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $bin 'ClaudeWorkbench.dll')).Version
+$version = $assemblyVersion.ToString(3)
 [version]$baseline = ([xml](Get-Content -Raw -LiteralPath (Join-Path $root 'ClaudeVsix\source.extension.vsixmanifest'))).PackageManifest.Metadata.Identity.Version
-if ([version]::Parse($version).ToString(3) -ne $baseline.ToString(3)) {
-    throw 'The build changed the major, minor or build component of the version.'
+if ($assemblyVersion.ToString(2) -ne $baseline.ToString(2) -or $assemblyVersion.Revision -ne 0) {
+    throw "Expected an assembly version of $($baseline.ToString(2)).N.0, got $assemblyVersion."
 }
-if ($ExpectedRevision -ge 0 -and ([version]$version).Revision -ne $ExpectedRevision) {
-    throw "Expected revision $ExpectedRevision, got $version."
+if ($ExpectedBuildNumber -ge 0 -and $assemblyVersion.Build -ne $ExpectedBuildNumber) {
+    throw "Expected build number $ExpectedBuildNumber, got $version."
 }
 $vsix = Join-Path $root "ClaudeVsix\bin\$Configuration\Claude-Workbench-for-Visual-Studio-$version.vsix"
 $archive = [IO.Compression.ZipFile]::OpenRead($vsix)
@@ -72,7 +73,7 @@ try {
         if ($archive.GetEntry($path).Length -ne $file.Length) { throw "Missing or truncated webview asset: $path" }
     }
     $worker = Join-Path $bin 'claude-worker\ClaudeWorker.exe'
-    if ((Get-Item $worker).VersionInfo.FileVersion -ne $version) {
+    if ((Get-Item $worker).VersionInfo.FileVersion -ne $assemblyVersion.ToString()) {
         throw 'The worker version differs from the VSIX version'
     }
     if ($archive.GetEntry('claude-worker/ClaudeWorker.exe').Length -ne (Get-Item $worker).Length) {

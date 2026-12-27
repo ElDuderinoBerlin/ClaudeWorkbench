@@ -10,16 +10,16 @@
       <Output TaskParameter="ConsoleOutput" PropertyName="ClaudeCommits" />
     </Exec>
     <PropertyGroup>
-      <ClaudeVersionPrefix>$([System.Version]::Parse('$(ClaudeBaselineVersion)').ToString(3))</ClaudeVersionPrefix>
-      <ClaudeBaselineRevision>$([System.Version]::Parse('$(ClaudeBaselineVersion)').Revision)</ClaudeBaselineRevision>
-      <BuildNumber Condition="'$(BuildNumber)' == ''">$([MSBuild]::Add($(ClaudeBaselineRevision), $(ClaudeCommits)))</BuildNumber>
+      <ClaudeVersionPrefix>$([System.Version]::Parse('$(ClaudeBaselineVersion)').ToString(2))</ClaudeVersionPrefix>
+      <ClaudeBaselineBuild>$([System.Version]::Parse('$(ClaudeBaselineVersion)').Build)</ClaudeBaselineBuild>
+      <BuildNumber Condition="'$(BuildNumber)' == ''">$([MSBuild]::Add($(ClaudeBaselineBuild), $(ClaudeCommits)))</BuildNumber>
     </PropertyGroup>
     <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(BuildNumber)', '^[0-9]{1,5}$')) Or $(BuildNumber) &gt; 65534"
            Text="BuildNumber must be a whole number from 0 to 65534." />
     <PropertyGroup>
       <Version>$(ClaudeVersionPrefix).$([System.Int32]::Parse('$(BuildNumber)'))</Version>
-      <AssemblyVersion>$(Version)</AssemblyVersion>
-      <FileVersion>$(Version)</FileVersion>
+      <AssemblyVersion>$(Version).0</AssemblyVersion>
+      <FileVersion>$(Version).0</FileVersion>
       <InformationalVersion>$(Version)</InformationalVersion>
     </PropertyGroup>
   </Target>
