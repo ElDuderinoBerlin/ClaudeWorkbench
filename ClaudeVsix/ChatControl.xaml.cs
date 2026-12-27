@@ -232,7 +232,7 @@ public sealed partial class ChatControl : Grid, IDisposable
     private void Post(JObject message)
     {
         if (_disposed || _browser.CoreWebView2 is not { } core) return;
-        if ((string?)message["type"] == "claude-language-changed")
+        if ((string?)message["type"] is "claude-language-changed" or "claude-reload-composer")
         {
             ReloadShell(core);
             return;

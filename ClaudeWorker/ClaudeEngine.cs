@@ -111,6 +111,17 @@ internal sealed class ClaudeEngine
                 var read = Options();
                 read["thread"] = Thread(id).DeepClone();
                 return read;
+            case "thread/settings/update":
+                var settings = Options();
+                settings["cwd"] = Thread(id)["cwd"];
+                settings["effort"] = Effort;
+                settings["collaborationMode"] = new JObject
+                {
+                    ["mode"] = Permission == "plan" ? "plan" : "default",
+                    ["settings"] = new JObject { ["model"] = Model, ["reasoning_effort"] = Effort, ["developer_instructions"] = null }
+                };
+                Notify("thread/settings/updated", new JObject { ["threadId"] = id, ["threadSettings"] = settings });
+                return new JObject();
             case "thread/name/set":
                 Thread(id)["updatedAt"] = Now();
                 Thread(id)["name"] = args["name"];

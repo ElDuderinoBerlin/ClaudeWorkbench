@@ -266,6 +266,15 @@ internal sealed class WebViewBridge : IDisposable
                 await _modelSelection.SaveAsync(command == "model" ? value!.ToLowerInvariant() : null,
                     command == "effort" ? value!.ToLowerInvariant() : null);
                 RefreshModels();
+                if (_chatRoute.StartsWith("/local/", StringComparison.Ordinal))
+                {
+                    await _engine.RequestAsync("thread/settings/update", new JObject { ["threadId"] = _chatRoute.Substring(7) });
+                }
+                else
+                {
+                    // A fresh composer has no thread to receive a settings notification.
+                    _post(new JObject { ["type"] = "claude-reload-composer" });
+                }
                 return;
             case "model":
             case "effort":

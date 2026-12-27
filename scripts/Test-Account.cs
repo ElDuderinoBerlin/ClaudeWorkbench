@@ -146,13 +146,22 @@ try
     var other = Path.Combine(testDirectory.FullName, "Other");
     var modelService = Activator.CreateInstance(catalog, BindingFlags.Instance | BindingFlags.NonPublic, null,
         [Activator.CreateInstance(account, true)], null)!;
-    object Open() => Activator.CreateInstance(engineType, (Action<JObject>)(_ => { }), modelService, testDirectory.FullName)!;
+    var notifications = new List<JObject>();
+    object Open() => Activator.CreateInstance(engineType, (Action<JObject>)notifications.Add, modelService, testDirectory.FullName)!;
     var engine = Open();
     var requestThread = engineType.GetMethod("Request")!;
     JToken Send(string method, string workspace, JObject? input = null)
         => (JToken)requestThread.Invoke(engine, [method, input ?? new JObject(), testDirectory.FullName, new JObject(), workspace])!;
     var id = (string)Send("thread/start", first)["thread"]!["id"]!;
     Send("thread/name/set", first, new JObject { ["threadId"] = id, ["name"] = "First chat" });
+    requestThread.Invoke(engine, ["thread/settings/update", new JObject { ["threadId"] = id }, testDirectory.FullName,
+        new JObject { ["claude-model"] = "haiku", ["claude-effort"] = "high" }, first]);
+    var update = notifications.Last();
+    var selection = update["params"]?["threadSettings"];
+    if ((string?)update["method"] != "thread/settings/updated" || (string?)selection?["model"] != "haiku"
+        || (string?)selection?["effort"] != "high" || (string?)selection?["collaborationMode"]?["settings"]?["model"] != "haiku"
+        || (string?)selection?["cwd"] != testDirectory.FullName)
+        throw new Exception("The active composer received stale model settings");
     try
     {
         Send("thread/compact/start", first, new JObject { ["threadId"] = id });
