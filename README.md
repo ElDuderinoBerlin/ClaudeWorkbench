@@ -31,11 +31,26 @@ To stop the window from opening automatically when you load a solution, turn off
 
 ## Chat commands
 
-Type a command in the composer and send it. Use `/help` for the available commands. `/clear`, `/new` and `/reset` start a fresh chat and keep the previous one in `/history`. Reopening the solution after clearing the chat opens a fresh draft.
+Type one command in the chat input and send it with the arrow button or your configured shortcut. If you use **Always Ctrl+Enter**, press **Ctrl+Enter**. Keep the command on one line. For example, type `/clear` on its own to start a fresh chat, even if a file is attached.
 
-Use `/rename My title` to name a chat, `/stop` to interrupt a running response and `/compact` to ask Claude Code to summarize the current session. Compaction uses your Claude quota. `/status` and `/usage` show the account and usage panel. `/settings` and `/config` open the settings.
+| Command | What it does |
+| --- | --- |
+| `/help` | Show the command list. |
+| `/clear`, `/new`, `/reset` | Start a new chat with an empty context. The previous chat stays in the history. |
+| `/history` | Search and reopen chats for the active solution or folder. |
+| `/rename Fix invoice totals` | Rename the current chat to **Fix invoice totals**. |
+| `/compact` | Summarize the current conversation to free up context for follow-up questions. |
+| `/stop` | Interrupt the current response. |
+| `/settings` | Open Workbench settings. |
+| `/config` | Open the same settings as `/settings`. |
+| `/usage`, `/status` | Show the account and the last reported usage limits. |
+| `/model`, `/effort` | Open settings to choose a model or reasoning effort. |
+| `/model opus` | Select Opus for the next request. You can also use `sonnet`, `haiku` or `fable` when available. |
+| `/effort high` | Set the reasoning effort for the next request. Available levels depend on the selected model. |
 
-Use `/model opus` or `/effort high` to change the next request. The choice must be available for your account and model. Without an argument these commands open the settings.
+After `/clear`, reopening the solution starts with a fresh draft until you send a message or reopen a chat from `/history`. To clear the input and attachments in the current chat, use the **Clear** button.
+
+`/compact` requires a resumable Claude Code session and uses your Claude quota. The model and effort settings persist across Visual Studio restarts. An unavailable choice shows an error and keeps the previous selection.
 
 ## File attachments
 
