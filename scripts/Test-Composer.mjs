@@ -125,6 +125,24 @@ for (const [locale, user, reply, expected] of [
 console.log('Contextual follow-up checks passed');
 
 const app = readFileSync(new URL('app-main-CV7KqdWX.js', assets), 'utf8');
+const commands = readFileSync(new URL('../../workbench-commands.js', assets), 'utf8');
+const notices = [];
+const webview = { addEventListener() {}, acquireVsCodeApi: () => ({ postMessage: message => notices.push(message) }) };
+runInNewContext(commands, { window: webview });
+webview.claudeNotice({ innerText: '  Send command failed  ' }, 'danger');
+assert.equal(notices[0].text, 'Send command failed');
+assert.equal(notices[0].level, 'danger');
+assert.equal(notices[0].type, 'claude-notice');
+webview.claudeNotice({ innerText: ' ' }, 'warning');
+assert.equal(notices.length, 1);
+const toast = app.slice(app.indexOf('function hj('), app.indexOf('function gj()'));
+assert.ok(toast.includes('window.claudeNotice?.(node,a)'));
+const duration = toast.match(/setTimeout\(\(\)=>\{m\(!0\)\},(.+?)\)\),v\)/)?.[1];
+assert.ok(duration);
+const timeout = runInNewContext('(a,r) => ' + duration);
+assert.equal(timeout('danger', 5), 15000);
+assert.equal(timeout('info', 5), 5000);
+assert.equal(timeout('danger', 30), 30000);
 const manager = readFileSync(new URL('app-server-manager-signals-B8yJv95l.js', assets), 'utf8');
 const policyStart = manager.indexOf('function Gp(');
 const policyEnd = manager.indexOf('function Jp(', policyStart);

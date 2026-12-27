@@ -63,6 +63,14 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     $bin = Join-Path $root "ClaudeVsix\bin\$Configuration\net472"
     [Reflection.Assembly]::LoadFrom((Join-Path $bin 'Newtonsoft.Json.dll')) | Out-Null
     $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $bin 'ClaudeWorkbench.dll'))
+    $diagnostics = $assembly.GetType('ClaudeVsix.Services.RuntimeDiagnostics', $true)
+    $notice = $diagnostics.GetMethod('Notice', [Reflection.BindingFlags]'Static,NonPublic')
+    $describe = $diagnostics.GetMethod('Describe', [Reflection.BindingFlags]'Static,NonPublic')
+    $notice.Invoke($null, @('danger', 'Send command failed'))
+    $notice.Invoke($null, @('info', 'Normal status'))
+    if ($describe.Invoke($null, @()) -notmatch '\d+:\d+.*Send command failed') {
+        throw 'The last chat error was lost after the notification expired'
+    }
     # Reopen an isolated settings store after a selection from the active chat.
     $storeType = $assembly.GetType('ClaudeVsix.Services.WebViewStateStore', $true)
     $storeCtor = $storeType.GetConstructor([Reflection.BindingFlags]'Instance,NonPublic', $null, [type[]]@([string]), $null)

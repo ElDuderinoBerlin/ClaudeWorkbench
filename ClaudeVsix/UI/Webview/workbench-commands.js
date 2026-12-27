@@ -2,6 +2,12 @@
 (function () {
     'use strict';
     let enterBehavior = 'enter';
+
+    // Capture the rendered text, including localized React elements, before the toast expires.
+    window.claudeNotice = (node, level) => {
+        const text = node.innerText.trim();
+        if (text) window.acquireVsCodeApi().postMessage({ type: 'claude-notice', level, text: text.slice(0, 500) });
+    };
     window.addEventListener('codex-host-message', event => {
         if (event.detail?.type === 'composer-enter-behavior') enterBehavior = event.detail.value;
     });

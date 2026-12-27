@@ -125,6 +125,7 @@
   "openError": ["Claude Workbench konnte nicht geöffnet werden.", "Could not open Claude Workbench.", "No se pudo abrir Claude Workbench.", "Impossible d’ouvrir Claude Workbench.", "Não foi possível abrir o Claude Workbench."],
   "diagnostics": ["Claude-Laufzeitdiagnose", "Claude Runtime Diagnostics", "Diagnóstico de Claude", "Diagnostic de Claude", "Diagnóstico do Claude"],
   "detection": ["Automatische Erkennung", "Automatic detection", "Detección automática", "Détection automatique", "Detecção automática"],
+  "lastNotice": ["Letzte Warnung oder Fehlermeldung im Chat", "Last chat warning or error", "Última advertencia o error del chat", "Dernier avertissement ou erreur du chat", "Último aviso ou erro do chat"],
   "lastError": ["Letzter Fehler", "Last error", "Último error", "Dernière erreur", "Último erro"],
   "log": ["Diagnoseprotokoll", "Diagnostic log", "Registro de diagnóstico", "Journal de diagnostic", "Log de diagnóstico"],
   "notGit": ["Der Arbeitsordner ist kein Git-Repository.", "The working directory is not a Git repository.", "El directorio de trabajo no es un repositorio Git.", "Le dossier de travail n’est pas un dépôt Git.", "O diretório de trabalho não é um repositório Git."],

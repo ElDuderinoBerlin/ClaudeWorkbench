@@ -140,6 +140,10 @@ Optional AI-generated suggestions use the selected model and include up to two e
 
 Claude Workbench stores settings and chat history locally in `%LOCALAPPDATA%\ClaudeVsix`. Claude Code manages its own session transcripts. **View → Claude Runtime Diagnostics** shows the worker version, process ID, CLI path, and last startup error.
 
+## Chat diagnostics
+
+Error notifications stay visible for at least 15 seconds unless dismissed. Open **View → Claude Runtime Diagnostics** to see the last chat warning or error with its local time. This notice stays in memory until the Visual Studio process exits. It is available even when diagnostic logging is disabled.
+
 ## Build and verification
 
 You need Visual Studio with the **Visual Studio extension development** workload, the .NET Framework 4.7.2 targeting pack, Git, PowerShell 7, and the .NET SDK specified in [global.json](global.json).

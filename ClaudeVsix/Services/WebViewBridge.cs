@@ -139,6 +139,9 @@ internal sealed class WebViewBridge : IDisposable
                 _post(VisualStudioTheme.Capture().ToMessage());
                 PostComposerBehavior();
                 break;
+            case "claude-notice":
+                RuntimeDiagnostics.Notice((string?)message["level"], (string?)message["text"]);
+                break;
             case "workbench-command":
                 try { await RunCommandAsync(message); }
                 catch (Exception ex) { ShowCommandMessage(ex.Message); }
@@ -332,6 +335,7 @@ internal sealed class WebViewBridge : IDisposable
     {
         var request = message["request"] as JObject ?? new JObject();
         var response = new JObject { ["id"] = request["id"] };
+        string? operation = null;
         try
         {
             if (fetch)
@@ -341,6 +345,7 @@ internal sealed class WebViewBridge : IDisposable
                 var body = (string?)message["body"];
                 var parameters = string.IsNullOrWhiteSpace(body) ? new JObject() : JObject.Parse(body!);
                 var method = url.Substring(RpcPrefix.Length).TrimEnd('/');
+                operation = method == "send-cli-request-for-host" ? (string?)parameters["method"] : method;
                 response["result"] = method == "generate-follow-up-suggestion"
                     ? await SuggestAsync((string?)message["requestId"] ?? "", parameters)
                     : await HostRequestAsync(method, parameters);
@@ -348,12 +353,14 @@ internal sealed class WebViewBridge : IDisposable
             else
             {
                 var method = (string?)request["method"] ?? "";
+                operation = method;
                 response["result"] = await EngineRequestAsync(method, request["params"] as JObject ?? new JObject());
             }
         }
         catch (Exception ex)
         {
             response["error"] = ex.Message;
+            if (ex is not OperationCanceledException) RuntimeDiagnostics.Failed(ex, operation);
         }
 
         if (fetch)
