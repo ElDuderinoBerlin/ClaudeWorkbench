@@ -246,7 +246,8 @@ public sealed partial class ChatControl : Grid, IDisposable
             "ClaudeVsix", "WebView2", "shell", _id + ".html");
         var root = Path.Combine(Path.GetDirectoryName(typeof(ChatControl).Assembly.Location)!, "UI", "Webview");
         File.WriteAllText(path, CreateShell(root, _state!));
-        core.Reload();
+        // A reload can reuse the previous HTML, including its initial route.
+        core.Navigate($"https://{WebViewShell.ShellHostName}/{_id}.html?webviewId={_id}&revision={Guid.NewGuid():N}");
     }
 
     public void Dispose()
