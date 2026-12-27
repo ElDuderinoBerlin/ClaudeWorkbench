@@ -284,6 +284,7 @@
         requestAnimationFrame(mount);
     }).observe(document.documentElement, { subtree: true, childList: true });
     window.addEventListener('codex-host-message', event => {
+        if (event.detail?.type === 'claude-usage-show') open();
         if (event.detail?.type === 'claude-auth-state') {
             const status = event.detail;
             auth.hidden = status.loggedIn === true;

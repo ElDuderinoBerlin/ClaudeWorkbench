@@ -114,7 +114,18 @@ internal sealed class ClaudeEngine
             case "thread/name/set":
                 Thread(id)["updatedAt"] = Now();
                 Thread(id)["name"] = args["name"];
+                Notify("thread/name/updated", new JObject { ["threadId"] = id, ["threadName"] = args["name"] });
                 Save();
+                return new JObject();
+            case "thread/compact/start":
+                var current = Thread(id);
+                if (!Guid.TryParse((string?)current["sessionId"], out _))
+                    throw new InvalidOperationException(ClaudeLanguage.T("sessionMissing"));
+                StartTurn(current, new JObject
+                {
+                    ["input"] = new JArray(new JObject { ["type"] = "text", ["text"] = "/compact" }),
+                    ["sandboxPolicy"] = new JObject { ["type"] = "readOnly" }
+                });
                 return new JObject();
             case "turn/start":
                 return StartTurn(Thread(id), args);
@@ -206,6 +217,8 @@ internal sealed class ClaudeEngine
         {
             var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings,
                 onQuota: quota => ObserveQuota(settings, quota), attachments: args["attachmentData"] as JArray, fullAccess: fullAccess));
+            if (prompt == "/compact" && reply.Text.StartsWith("Error: ", StringComparison.Ordinal))
+                throw new InvalidOperationException(reply.Text);
             lock (_sync)
             {
                 thread["sessionId"] = reply.Session.ToString("D");

@@ -29,6 +29,14 @@ Claude Workbench restores the last chat for the current solution or folder. When
 
 To stop the window from opening automatically when you load a solution, turn off **General → Claude Code → Open Claude Workbench on startup**. Opening the window manually still restores your last chat.
 
+## Chat commands
+
+Type a command in the composer and send it. Use `/help` for the available commands. `/clear`, `/new` and `/reset` start a fresh chat and keep the previous one in `/history`. Reopening the solution after clearing the chat opens a fresh draft.
+
+Use `/rename My title` to name a chat, `/stop` to interrupt a running response and `/compact` to ask Claude Code to summarize the current session. Compaction uses your Claude quota. `/status` and `/usage` show the account and usage panel. `/settings` and `/config` open the settings.
+
+Use `/model opus` or `/effort high` to change the next request. The choice must be available for your account and model. Without an argument these commands open the settings.
+
 ## File attachments
 
 Drag files, folders, or projects from Solution Explorer into the chat. You can also drag files from Windows Explorer or use **+ → Add photos & files** to select multiple files. Long lists wrap into rows and scroll vertically. Use the **X** on a file to remove it from the draft.

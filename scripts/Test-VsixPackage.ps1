@@ -14,7 +14,7 @@ try {
     $required = @(
         'extension.vsixmanifest', 'ClaudeWorkbench.dll', 'ClaudeWorkbench.pkgdef', 'Menus.ctmenu',
         'Newtonsoft.Json.dll', 'Resources/MarketplaceIcon.png', 'LICENSE', 'THIRD-PARTY-NOTICES.md',
-        'UI/Webview/webview/index.html', 'UI/Webview/claude-brand.js', 'UI/Webview/claude-settings.js', 'UI/Webview/claude-quota.js',
+        'UI/Webview/webview/index.html', 'UI/Webview/claude-brand.js', 'UI/Webview/claude-settings.js', 'UI/Webview/claude-quota.js', 'UI/Webview/workbench-commands.js',
         'UI/Webview/ClaudeWorkbench.svg', 'claude-worker/ClaudeWorker.exe', 'claude-worker/DOTNET-LICENSE.txt',
         'claude-worker/DOTNET-THIRD-PARTY-NOTICES.txt'
     )

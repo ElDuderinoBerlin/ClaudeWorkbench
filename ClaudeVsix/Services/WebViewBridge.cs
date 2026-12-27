@@ -83,6 +83,7 @@ internal sealed class WebViewBridge : IDisposable
         var items = await _engine.RequestAsync("history/list", new JObject());
         if (_engine.Workspace != workspace) return false;
         var previous = (string?)_state[LastChatKeyFor(workspace)] ?? (string?)_state[LastChatKey];
+        if (previous == "") return true;
         var chats = items.OfType<JObject>().Where(item => Guid.TryParse((string?)item["id"], out _)).ToList();
         var chat = chats.FirstOrDefault(item => (string?)item["id"] == previous) ?? chats.FirstOrDefault();
         if (chat != null) CurrentRoute = _chatRoute = "/local/" + (string)chat["id"]!;
@@ -128,6 +129,11 @@ internal sealed class WebViewBridge : IDisposable
             case "webview-ready":
             case "ready":
                 _post(VisualStudioTheme.Capture().ToMessage());
+                PostComposerBehavior();
+                break;
+            case "workbench-command":
+                try { await RunCommandAsync(message); }
+                catch (Exception ex) { ShowCommandMessage(ex.Message); }
                 break;
             case "persisted-atom-sync-request":
                 _post(new JObject { ["type"] = "persisted-atom-sync", ["state"] = new JObject(_state.Properties().Where(p => !p.Name.StartsWith("claude-", StringComparison.Ordinal))) });
@@ -227,11 +233,75 @@ internal sealed class WebViewBridge : IDisposable
         }
     }
 
+    private void PostComposerBehavior()
+        => _post(new JObject { ["type"] = "composer-enter-behavior", ["value"] = ComposerBehavior });
+
+    private void ShowCommandMessage(string text)
+        => _post(new JObject { ["type"] = "workbench-command-message", ["text"] = text });
+
+    private async Task RunCommandAsync(JObject message)
+    {
+        var command = (string?)message["command"];
+        var value = ((string?)message["value"])?.Trim();
+        switch (command)
+        {
+            case "clear":
+            case "new":
+            case "reset":
+                CurrentRoute = _chatRoute = "/";
+                _post(new JObject { ["type"] = "new-chat" });
+                if (_engine.Workspace is { Length: > 0 } workspace)
+                    await SaveAsync(LastChatKeyFor(workspace), new JValue(""));
+                return;
+            case "usage":
+            case "status":
+                _post(new JObject { ["type"] = "claude-usage-show" });
+                return;
+            case "help":
+                ShowCommandMessage(ClaudeLanguage.T("commandHelp"));
+                return;
+            case "model" when !string.IsNullOrEmpty(value):
+            case "effort" when !string.IsNullOrEmpty(value):
+                await _modelSelection.SaveAsync(command == "model" ? value!.ToLowerInvariant() : null,
+                    command == "effort" ? value!.ToLowerInvariant() : null);
+                RefreshModels();
+                return;
+            case "model":
+            case "effort":
+            case "config":
+            case "settings":
+                await HandleEventAsync(new JObject(), "show-settings");
+                return;
+        }
+
+        if (!_chatRoute.StartsWith("/local/", StringComparison.Ordinal) || !Guid.TryParse(_chatRoute.Substring(7), out var id))
+            throw new InvalidOperationException(ClaudeLanguage.T("sessionMissing"));
+        var args = new JObject { ["threadId"] = id.ToString("D") };
+        switch (command)
+        {
+            case "rename" when !string.IsNullOrWhiteSpace(value):
+                args["name"] = value;
+                await _engine.RequestAsync("thread/name/set", args);
+                break;
+            case "compact":
+                await _engine.RequestAsync("thread/compact/start", args);
+                break;
+            case "stop":
+                if (_activeTurns.TryGetValue(id.ToString("D"), out var turn))
+                {
+                    args["turnId"] = turn.Id;
+                    await _engine.RequestAsync("turn/interrupt", args);
+                }
+                break;
+        }
+    }
+
     private Task SaveAsync(string key, JToken? value)
     {
         if (string.IsNullOrEmpty(key)) return Task.CompletedTask;
         if (value == null) _state.Remove(key);
         else _state[key] = value.DeepClone();
+        if (key == "composerEnterBehavior") PostComposerBehavior();
         return _store.SetAsync(key, value);
     }
 
@@ -508,6 +578,13 @@ internal sealed class WebViewBridge : IDisposable
         _diffs.Show(threadId, patch, root);
     }
 
+    private async Task<JToken> SaveHostSelectionAsync(JToken selection)
+    {
+        await _modelSelection.SaveAsync((string?)selection["model"], (string?)(selection["effort"] ?? selection["reasoningEffort"]));
+        RefreshModels();
+        return new JObject();
+    }
+
     private Task<JToken> HostRequestAsync(string method, JObject args)
     {
         var key = (string?)args["key"] ?? "";
@@ -604,6 +681,9 @@ internal sealed class WebViewBridge : IDisposable
                 return _engine.RequestAsync("thread/list", args, "");
             case "account-info":
                 return _engine.RequestAsync("account/read", args, "");
+            case "set-default-model-config-for-host":
+            case "update-thread-settings-for-next-turn":
+                return SaveHostSelectionAsync(args["threadSettings"] ?? args);
             case "read-config-for-host":
                 return _engine.RequestAsync("config/read", args, "");
             case "get-config-requirements-for-host":

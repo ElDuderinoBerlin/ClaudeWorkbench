@@ -153,6 +153,12 @@ try
         => (JToken)requestThread.Invoke(engine, [method, input ?? new JObject(), testDirectory.FullName, new JObject(), workspace])!;
     var id = (string)Send("thread/start", first)["thread"]!["id"]!;
     Send("thread/name/set", first, new JObject { ["threadId"] = id, ["name"] = "First chat" });
+    try
+    {
+        Send("thread/compact/start", first, new JObject { ["threadId"] = id });
+        throw new Exception("Compaction started without a resumable session");
+    }
+    catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { }
     engine = Open();
     if (Send("history/list", first.ToUpperInvariant()).Count() != 2 || Send("history/list", second).Count() != 1
         || Send("history/list", other).HasValues || Send("history/list", "").HasValues)
