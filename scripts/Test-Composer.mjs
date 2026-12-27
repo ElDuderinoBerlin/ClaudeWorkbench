@@ -125,12 +125,17 @@ for (const [locale, user, reply, expected] of [
 console.log('Contextual follow-up checks passed');
 
 const app = readFileSync(new URL('app-main-CV7KqdWX.js', assets), 'utf8');
+const manager = readFileSync(new URL('app-server-manager-signals-B8yJv95l.js', assets), 'utf8');
+const policyStart = manager.indexOf('function Gp(');
+const policyEnd = manager.indexOf('function Jp(', policyStart);
+assert.ok(policyStart >= 0 && policyEnd > policyStart);
+const mergeRoots = runInNewContext(manager.slice(policyStart, policyEnd) + ';Gp');
 const queueStart = app.indexOf('function xj({conversationNeedsResume:');
 const queueEnd = app.indexOf('function Cj()', queueStart);
 assert.ok(queueStart >= 0 && queueEnd > queueStart);
 const effects = [], refs = [], sent = [], releases = [];
 const queue = { chat: ['first', 'discard', 'second'].map(id => ({ id, context: { text: id, workspaceRoots: ['D:/Fixture'] } })) };
-const activeTurn = { status: 'inProgress', params: {} };
+const activeTurn = { status: 'inProgress', params: { sandboxPolicy: { type: 'workspaceWrite', writableRoots: ['D:/Fixture'] } } };
 const state = {
     get: key => ({ Le: true, gn: false, ht: activeTurn, hn: { role: 'owner' }, Yn: 'local' })[key],
     watch() {}
@@ -148,7 +153,14 @@ const runtime = {
         return new Promise(resolve => { claim = resolve; });
     },
     bj: ({ context }) => ({ input: context.text }),
-    jn: async (_, { params }) => { sent.push(params.input); activeTurn.status = 'inProgress'; return { turn: { id: 'turn' } }; },
+    jn: async (_, { params }) => {
+        // The bundled manager merges the inherited sandbox before dispatching a queued turn.
+        const policy = mergeRoots(activeTurn.params.sandboxPolicy, []);
+        assert.equal(policy.writableRoots[0], 'D:/Fixture');
+        sent.push(params.input);
+        activeTurn.status = 'inProgress';
+        return { turn: { id: 'turn' } };
+    },
     X: { error: assert.fail, warning: assert.fail }, U: String
 };
 runInNewContext(app.slice(queueStart, queueEnd) + ';Sj()', runtime);

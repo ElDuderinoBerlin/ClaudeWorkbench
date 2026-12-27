@@ -39,10 +39,20 @@ internal sealed class ClaudeEngine
         ["model_reasoning_effort"] = Effort, ["approval_policy"] = "on-request", ["sandbox_mode"] = Sandbox
     };
 
-    private JObject Options() => new()
+    private JObject Options(string cwd) => new()
     {
         ["model"] = Model, ["modelProvider"] = "anthropic", ["reasoningEffort"] = Effort,
-        ["approvalPolicy"] = "on-request", ["sandbox"] = new JObject { ["type"] = Permission == "edit" ? "workspaceWrite" : "readOnly" }
+        ["approvalPolicy"] = "on-request",
+        ["sandbox"] = Permission == "edit"
+            ? new JObject
+            {
+                ["type"] = "workspaceWrite",
+                ["writableRoots"] = new JArray(cwd),
+                ["networkAccess"] = false,
+                ["excludeTmpdirEnvVar"] = true,
+                ["excludeSlashTmp"] = true
+            }
+            : new JObject { ["type"] = "readOnly" }
     };
 
     private JObject Thread(string id)
@@ -102,18 +112,20 @@ internal sealed class ClaudeEngine
                     ["cliVersion"] = ClaudeVersion.Value, ["turns"] = new JArray(), ["ephemeral"] = false
                 };
                 _threads[(string)thread["id"]!] = thread;
-                var start = Options();
+                var start = Options(root);
                 start["thread"] = thread.DeepClone();
                 Notify("thread/started", new JObject { ["thread"] = thread });
                 return start;
             case "thread/read":
             case "thread/resume":
-                var read = Options();
-                read["thread"] = Thread(id).DeepClone();
+                var saved = Thread(id);
+                var read = Options((string)saved["cwd"]!);
+                read["thread"] = saved.DeepClone();
                 return read;
             case "thread/settings/update":
-                var settings = Options();
-                settings["cwd"] = Thread(id)["cwd"];
+                var cwd = (string)Thread(id)["cwd"]!;
+                var settings = Options(cwd);
+                settings["cwd"] = cwd;
                 settings["effort"] = Effort;
                 settings["collaborationMode"] = new JObject
                 {

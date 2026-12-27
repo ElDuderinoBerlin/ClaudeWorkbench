@@ -152,7 +152,26 @@ try
     var requestThread = engineType.GetMethod("Request")!;
     JToken Send(string method, string workspace, JObject? input = null)
         => (JToken)requestThread.Invoke(engine, [method, input ?? new JObject(), testDirectory.FullName, new JObject(), workspace])!;
-    var id = (string)Send("thread/start", first)["thread"]!["id"]!;
+    var edit = new JObject { ["claude-permission"] = "edit" };
+    var started = (JObject)requestThread.Invoke(engine, ["thread/start", new JObject(), testDirectory.FullName, edit, first])!;
+    var id = (string)started["thread"]!["id"]!;
+    var threadArgs = new JObject { ["threadId"] = id };
+    void CheckWorkspacePolicy(JToken? policy)
+    {
+        if ((string?)policy?["type"] != "workspaceWrite" ||
+            policy["writableRoots"] is not JArray roots || roots.Count != 1 ||
+            (string?)roots[0] != testDirectory.FullName || (bool?)policy["networkAccess"] != false)
+            throw new Exception("The composer needs the thread's writable roots to send a queued follow-up");
+    }
+    CheckWorkspacePolicy(started["sandbox"]);
+    foreach (var method in new[] { "thread/read", "thread/resume", "thread/settings/update" })
+    {
+        var result = (JObject)requestThread.Invoke(engine, [method, threadArgs, "", edit, first])!;
+        CheckWorkspacePolicy(method == "thread/settings/update"
+            ? notifications.Last()["params"]?["threadSettings"]?["sandbox"] : result["sandbox"]);
+    }
+    if ((string?)Send("thread/resume", first, threadArgs)["sandbox"]?["type"] != "readOnly")
+        throw new Exception("A read-only chat inherited edit access");
     Send("thread/name/set", first, new JObject { ["threadId"] = id, ["name"] = "First chat" });
     requestThread.Invoke(engine, ["thread/settings/update", new JObject { ["threadId"] = id }, testDirectory.FullName,
         new JObject { ["claude-model"] = "haiku", ["claude-effort"] = "high" }, first]);
