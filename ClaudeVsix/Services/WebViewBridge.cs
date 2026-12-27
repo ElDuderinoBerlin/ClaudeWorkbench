@@ -250,6 +250,7 @@ internal sealed class WebViewBridge : IDisposable
             case "reset":
                 CurrentRoute = _chatRoute = "/";
                 _post(new JObject { ["type"] = "new-chat" });
+                _post(new JObject { ["type"] = "navigate-to-route", ["path"] = "/" });
                 if (_engine.Workspace is { Length: > 0 } workspace)
                     await SaveAsync(LastChatKeyFor(workspace), new JValue(""));
                 return;
