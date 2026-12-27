@@ -107,6 +107,7 @@
   "openWorkspace": ["Öffne eine Lösung, ein Projekt oder eine Datei.", "Open a solution, project or file.", "Abre una solución, un proyecto o un archivo.", "Ouvre une solution, un projet ou un fichier.", "Abra uma solução, um projeto ou um arquivo."],
   "sessionMissing": ["Claude-Sitzung nicht gefunden.", "Claude session not found.", "No se encontró la sesión de Claude.", "Session Claude introuvable.", "Sessão do Claude não encontrada."],
   "turnChanged": ["Die laufende Anfrage hat sich geändert. Sende die Nachricht erneut.", "The active request has changed. Send the message again.", "La solicitud activa ha cambiado. Vuelve a enviar el mensaje.", "La requête en cours a changé. Renvoie le message.", "A solicitação ativa mudou. Envie a mensagem novamente."],
+  "compacted": ["Kontext zusammengefasst.", "Context compacted.", "Contexto resumido.", "Contexte résumé.", "Contexto resumido."],
   "active": ["Diese Sitzung läuft bereits.", "This session is already running.", "Esta sesión ya está en curso.", "Cette session est déjà en cours.", "Esta sessão já está em andamento."],
   "empty": ["Nachricht ist leer.", "The message is empty.", "El mensaje está vacío.", "Le message est vide.", "A mensagem está vazia."],
   "models": ["Claude Code hat keine Modellliste geliefert.", "Claude Code did not return a model list.", "Claude Code no devolvió la lista de modelos.", "Claude Code n’a pas renvoyé de liste de modèles.", "O Claude Code não retornou a lista de modelos."],

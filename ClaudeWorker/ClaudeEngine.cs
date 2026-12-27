@@ -233,7 +233,9 @@ internal sealed class ClaudeEngine
             lock (_sync)
             {
                 thread["sessionId"] = reply.Session.ToString("D");
-                assistant["text"] = reply.Text;
+                assistant["text"] = prompt == "/compact" && string.IsNullOrWhiteSpace(reply.Text)
+                    ? ClaudeLanguage.T("compacted")
+                    : reply.Text;
                 turn["status"] = "completed";
             }
         }
