@@ -6,6 +6,7 @@ using System.Reflection;
 using Newtonsoft.Json.Linq;
 
 var events = """
+{"type":"system","subtype":"init","session_id":"53d6720f-a0b8-48a0-964b-d900ccacf08d"}
 {"type":"rate_limit_event","rate_limit_info":{"rateLimitType":"five_hour","overageStatus":"allowed","unifiedWindows":{"five_hour":{"utilization":0.92,"resetsAt":1900000000,"status":"allowed_warning"},"seven_day":{"utilization":0.36,"resetsAt":1900100000},"seven_day_opus":{"utilization":0.8}}}}
 {"type":"rate_limit_event","rate_limit_info":{"rateLimitType":"seven_day","utilization":0,"resetsAt":1900100000,"overageStatus":"rejected"}}
 {"type":"rate_limit_event","rate_limit_info":{"rateLimitType":"five_hour","utilization":-1,"resetsAt":"invalid"}}
@@ -16,8 +17,11 @@ var events = """
 var client = Type.GetType("ClaudeWorker.ClaudeClient, ClaudeWorker", throwOnError: true)!;
 var method = client.GetMethod("ReadEventsAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
 var received = new List<JObject>();
-var task = (Task)method.Invoke(null, [new StringReader(events), new Progress<string>(), (Action<JObject>)received.Add])!;
+Guid? started = null;
+var task = (Task)method.Invoke(null, [new StringReader(events), new Progress<string>(), (Action<JObject>)received.Add,
+    (Action<Guid>)(session => started = session)])!;
 await task;
+if (started != Guid.Parse("53d6720f-a0b8-48a0-964b-d900ccacf08d")) throw new Exception("Missing active session");
 var replyType = Type.GetType("ClaudeWorker.ClaudeReply, ClaudeWorker", throwOnError: true)!;
 var replyTask = Type.GetType("System.Threading.Tasks.Task`1[[ClaudeWorker.ClaudeReply, ClaudeWorker]]", throwOnError: true)!;
 var reply = replyTask.GetProperty("Result")!.GetValue(task)!;

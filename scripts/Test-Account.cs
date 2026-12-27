@@ -162,6 +162,31 @@ try
         || (string?)selection?["effort"] != "high" || (string?)selection?["collaborationMode"]?["settings"]?["model"] != "haiku"
         || (string?)selection?["cwd"] != testDirectory.FullName)
         throw new Exception("The active composer received stale model settings");
+    var active = (Dictionary<string, CancellationTokenSource>)engineType.GetField("_active", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(engine)!;
+    var threads = (JObject)engineType.GetField("_threads", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(engine)!;
+    var turns = (JArray)threads[id]!["turns"]!;
+    turns.Add(new JObject { ["id"] = "active", ["status"] = "inProgress" });
+    using var cancellation = new CancellationTokenSource();
+    active[id] = cancellation;
+    var replacement = new JObject
+    {
+        ["threadId"] = id, ["turnId"] = "old",
+        ["replacementInput"] = new JArray(new JObject { ["type"] = "text", ["text"] = "Follow-up" })
+    };
+    if ((bool?)Send("turn/interrupt", first, replacement)["accepted"] != false || cancellation.IsCancellationRequested)
+        throw new Exception("Stale replacement stopped another turn");
+    replacement["turnId"] = "active";
+    var before = notifications.Count;
+    cancellation.Token.Register(() =>
+    {
+        if (notifications.Count != before + 1 || (string?)notifications.Last()["method"] != "item/completed"
+            || !JToken.DeepEquals(notifications.Last()["params"]?["item"]?["content"], replacement["replacementInput"]))
+            throw new Exception("Interrupted before acknowledging the replacement");
+    });
+    if ((bool?)Send("turn/interrupt", first, replacement)["accepted"] != true || !cancellation.IsCancellationRequested)
+        throw new Exception("Active turn was not interrupted");
+    active.Remove(id);
+    turns.Clear();
     try
     {
         Send("thread/compact/start", first, new JObject { ["threadId"] = id });

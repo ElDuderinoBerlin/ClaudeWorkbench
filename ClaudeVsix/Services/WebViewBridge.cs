@@ -37,6 +37,7 @@ internal sealed class WebViewBridge : IDisposable
     private string _chatRoute = "/";
     private readonly Dictionary<string, (string Id, TaskCompletionSource<bool> Completion)> _activeTurns = new();
     private readonly HashSet<string> _replacingTurns = new();
+    private readonly Dictionary<string, JObject> _turnOptions = new();
     private readonly Dictionary<string, CancellationTokenSource> _suggestions = new();
     internal ClaudeFilePicker Files { get; } = new();
     private readonly ClaudeGitService _git = new();
@@ -378,6 +379,8 @@ internal sealed class WebViewBridge : IDisposable
         if (method is "turn/start" or "turn/steer")
         {
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            if (method == "turn/steer" && (string?)args["threadId"] is { } id && _turnOptions.TryGetValue(id, out var options))
+                foreach (var setting in options.Properties()) args[setting.Name] ??= setting.Value.DeepClone();
             FullAccess.Authorize(args, _state, ConfirmFullAccess);
         }
         else if (method == "thread/settings/update")
@@ -415,9 +418,9 @@ internal sealed class WebViewBridge : IDisposable
         return result == (int)System.Windows.MessageBoxResult.Yes;
     }
 
-    private async Task<JToken> SendEngineRequestAsync(string method, JObject args)
+    private async Task<JToken> SendEngineRequestAsync(string method, JObject args, bool attachmentsPrepared = false)
     {
-        if (method == "turn/start") await Files.PrepareAttachmentsAsync(args);
+        if (method == "turn/start" && !attachmentsPrepared) await Files.PrepareAttachmentsAsync(args);
         ClaudeShellTurnDiffs.Turn? snapshot = null;
         if (method == "turn/start" && ClaudeTurnAccess.CanEdit(args, _state)
             && (string?)args["threadId"] is { Length: > 0 } threadId && (string?)args["cwd"] is { Length: > 0 } cwd)
@@ -428,6 +431,14 @@ internal sealed class WebViewBridge : IDisposable
         try
         {
             var workspace = _engine.Workspace;
+            if (method == "turn/start" && (string?)args["threadId"] is { } starting)
+            {
+                _turnOptions[starting] = new JObject
+                {
+                    ["model"] = args["model"], ["effort"] = args["effort"],
+                    ["collaborationMode"] = args["collaborationMode"], ["sandboxPolicy"] = args["sandboxPolicy"]
+                };
+            }
             var result = await _engine.RequestAsync(method, args, method == "thread/start" ? Root : "");
             if (workspace != _engine.Workspace) return result;
             if (method is "thread/resume" or "turn/start" && (string?)args["threadId"] is { Length: > 0 } id)
@@ -462,16 +473,16 @@ internal sealed class WebViewBridge : IDisposable
 
         try
         {
-            await _engine.RequestAsync("turn/interrupt", new JObject { ["threadId"] = threadId, ["turnId"] = current.Id });
+            await Files.PrepareAttachmentsAsync(args);
+            var interruption = await _engine.RequestAsync("turn/interrupt", new JObject
+            {
+                ["threadId"] = threadId, ["turnId"] = current.Id, ["replacementInput"] = args["input"]
+            });
+            if ((bool?)interruption["accepted"] != true) throw new InvalidOperationException(ClaudeLanguage.T("turnChanged"));
             await current.Completion.Task;
             var thread = await _engine.RequestAsync("thread/read", new JObject { ["threadId"] = threadId });
-            var next = new JObject
-            {
-                ["threadId"] = threadId, ["input"] = args["input"], ["attachments"] = args["attachments"],
-                ["cwd"] = thread["thread"]?["cwd"], ["sandboxPolicy"] = args["sandboxPolicy"],
-                ["collaborationMode"] = args["collaborationMode"], ["fullAccessConfirmed"] = args["fullAccessConfirmed"]
-            };
-            var result = await SendEngineRequestAsync("turn/start", next);
+            args["cwd"] = thread["thread"]?["cwd"];
+            var result = await SendEngineRequestAsync("turn/start", args, attachmentsPrepared: true);
             return new JObject { ["turnId"] = result["turn"]?["id"] };
         }
         finally
@@ -539,6 +550,7 @@ internal sealed class WebViewBridge : IDisposable
             else if (method == "turn/completed" && _activeTurns.TryGetValue(thread, out var current) && current.Id == turn)
             {
                 _activeTurns.Remove(thread);
+                _turnOptions.Remove(thread);
                 current.Completion.TrySetResult(true);
             }
         }

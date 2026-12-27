@@ -63,7 +63,8 @@ internal static class ClaudeClient
     public static async Task<ClaudeReply> SendAsync(
         string directory, string prompt, string model, bool allowEdits, Guid? session,
         IProgress<string> progress, CancellationToken cancellation, JObject settings, bool suggestion = false,
-        Action<JObject>? onQuota = null, bool inlineEdit = false, JArray? attachments = null, bool fullAccess = false)
+        Action<JObject>? onQuota = null, bool inlineEdit = false, JArray? attachments = null, bool fullAccess = false,
+        Action<Guid>? onSession = null)
     {
         cancellation.ThrowIfCancellationRequested();
         var executable = ResolveExecutable(settings);
@@ -92,7 +93,7 @@ internal static class ClaudeClient
         try
         {
             var errors = process.StandardError.ReadToEndAsync();
-            var output = ReadEventsAsync(process.StandardOutput, progress, onQuota);
+            var output = ReadEventsAsync(process.StandardOutput, progress, onQuota, onSession);
             var input = Utf8.GetBytes(prompt);
             await process.StandardInput.BaseStream.WriteAsync(input, 0, input.Length, cancellation).ConfigureAwait(false);
             process.StandardInput.Close();
@@ -153,7 +154,7 @@ internal static class ClaudeClient
         return message.ToString(Newtonsoft.Json.Formatting.None) + "\n";
     }
 
-    internal static async Task<ClaudeReply?> ReadEventsAsync(TextReader output, IProgress<string> progress, Action<JObject>? onQuota)
+    internal static async Task<ClaudeReply?> ReadEventsAsync(TextReader output, IProgress<string> progress, Action<JObject>? onQuota, Action<Guid>? onSession)
     {
         ClaudeReply? reply = null;
         while (await output.ReadLineAsync().ConfigureAwait(false) is { } line)
@@ -162,6 +163,9 @@ internal static class ClaudeClient
             var message = JObject.Parse(line);
             switch ((string?)message["type"])
             {
+                case "system" when (string?)message["subtype"] == "init":
+                    if (Guid.TryParse((string?)message["session_id"], out var session)) onSession?.Invoke(session);
+                    break;
                 case "rate_limit_event":
                     if (onQuota != null && message["rate_limit_info"] is JObject info)
                     {

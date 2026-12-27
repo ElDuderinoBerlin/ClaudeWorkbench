@@ -141,10 +141,7 @@ internal sealed class ClaudeEngine
             case "turn/start":
                 return StartTurn(Thread(id), args);
             case "turn/interrupt":
-                if (_active.TryGetValue(id, out var source) &&
-                    ((string?)args["turnId"] is not { } expected || (string?)Thread(id)["turns"]?.Last?["id"] == expected))
-                    source.Cancel();
-                return new JObject();
+                return InterruptTurn(id, args);
             case "hooks/list":
             case "skills/list":
             case "mcpServerStatus/list":
@@ -166,6 +163,28 @@ internal sealed class ClaudeEngine
         return copy;
     }
 
+    private JObject InterruptTurn(string id, JObject args)
+    {
+        if (!_active.TryGetValue(id, out var source)) return new JObject { ["accepted"] = false };
+        var turn = Thread(id)["turns"]?.Last;
+        var turnId = (string?)turn?["id"];
+        if ((string?)turn?["status"] != "inProgress" || ((string?)args["turnId"] is { } expected && turnId != expected))
+            return new JObject { ["accepted"] = false };
+
+        if (args["replacementInput"] is JArray input)
+        {
+            // Acknowledge the pending message before the renderer sees the interrupted turn.
+            // Otherwise it restores the same message to the queue as a failed send.
+            Notify("item/completed", new JObject
+            {
+                ["threadId"] = id, ["turnId"] = turnId,
+                ["item"] = new JObject { ["id"] = Id(), ["type"] = "userMessage", ["content"] = input.DeepClone() }
+            });
+        }
+        source.Cancel();
+        return new JObject { ["accepted"] = true };
+    }
+
     private JObject StartTurn(JObject thread, JObject args)
     {
         var id = (string)thread["id"]!;
@@ -176,6 +195,15 @@ internal sealed class ClaudeEngine
         var prompt = string.Join("\n", input.Select(item => (string?)item["text"]).Where(text => !string.IsNullOrWhiteSpace(text)));
         var attachments = args["attachmentData"] as JArray;
         if (prompt.Length == 0 && attachments?.Count is not > 0) throw new InvalidOperationException(ClaudeLanguage.T("empty"));
+        // A follow-up may arrive before the first CLI process has announced its session.
+        // In that case carry the original request into the replacement process.
+        if (args["expectedTurnId"] is { } replaced && thread["sessionId"] == null &&
+            (string?)thread["turns"]?.Last?["id"] == (string?)replaced &&
+            thread["turns"]?.Last?["items"]?.First?["content"] is JArray original)
+        {
+            var previous = string.Join("\n", original.Select(item => (string?)item["text"]).Where(text => !string.IsNullOrWhiteSpace(text)));
+            if (previous.Length > 0) prompt = previous + "\n\n" + prompt;
+        }
         var turn = new JObject { ["id"] = Id(), ["status"] = "inProgress", ["items"] = new JArray(), ["error"] = null, ["startedAt"] = Now() };
         var user = new JObject { ["id"] = Id(), ["type"] = "userMessage", ["content"] = input.DeepClone() };
         if (args["attachments"] is JArray files) user["attachments"] = files.DeepClone();
@@ -227,7 +255,11 @@ internal sealed class ClaudeEngine
         try
         {
             var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings,
-                onQuota: quota => ObserveQuota(settings, quota), attachments: args["attachmentData"] as JArray, fullAccess: fullAccess));
+                onQuota: quota => ObserveQuota(settings, quota), attachments: args["attachmentData"] as JArray, fullAccess: fullAccess,
+                onSession: activeSession =>
+                {
+                    lock (_sync) thread["sessionId"] = activeSession.ToString("D");
+                }));
             if (prompt == "/compact" && reply.Text.StartsWith("Error: ", StringComparison.Ordinal))
                 throw new InvalidOperationException(reply.Text);
             lock (_sync)
