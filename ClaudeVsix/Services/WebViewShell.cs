@@ -228,6 +228,7 @@ internal static class WebViewShell
             + "<script>" + historyGuard + "</script>\n"
             + "<script>window.claudeText = " + ClaudeLanguage.Strings(locale).ToString(Newtonsoft.Json.Formatting.None) + ";</script>\n"
             + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "workbench-commands.js")) + "</script>\n"
+            + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "workbench-spelling.js")) + "</script>\n"
             + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "claude-quota.js")) + "</script>\n"
             + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "claude-settings.js")) + "</script>\n"
             + "<script>" + diagnostics + "</script>\n"

@@ -120,7 +120,17 @@ public sealed partial class ChatControl : Grid, IDisposable
 
             var core = browser.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
-            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = true;
+            core.ContextMenuRequested += (_, args) =>
+            {
+                if (!args.ContextMenuTarget.IsEditable)
+                {
+                    args.Handled = true;
+                    return;
+                }
+                var locale = ClaudeLanguage.Resolve(ClaudeLanguage.Preference(state));
+                ChatSpelling.AddSuggestionsAsync(core, args, locale).FileAndForget("ClaudeVsix/Spelling");
+            };
             core.Settings.IsStatusBarEnabled = false;
             core.SetVirtualHostNameToFolderMapping(WebViewShell.AssetHostName, root, CoreWebView2HostResourceAccessKind.Allow);
             core.SetVirtualHostNameToFolderMapping(WebViewShell.ShellHostName, shell, CoreWebView2HostResourceAccessKind.DenyCors);

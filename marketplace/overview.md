@@ -4,6 +4,7 @@ Use Claude Code from a docked chat in Visual Studio 2022 and 2026 on Windows x64
 
 ## Work with your code
 
+- Right-click a word in the chat draft for local spelling suggestions in the selected language when the Windows dictionary is installed.
 - Open **View → Claude Workbench** to resume your last chat. Choose the model and reasoning effort in the composer.
 - Drag files, folders, or projects from Solution Explorer into the chat. Add files, PDFs, and images from Windows Explorer or use **+ → Add photos & files**.
 - Press **Alt+K** to add selected code to the draft. Press **Alt+7** to preview an inline edit and apply it when ready.

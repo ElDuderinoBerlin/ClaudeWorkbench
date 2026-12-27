@@ -52,6 +52,10 @@ After `/clear`, reopening the solution starts with a fresh draft until you send 
 
 `/compact` requires a resumable Claude Code session and uses your Claude quota. The model and effort settings persist across Visual Studio restarts. An unavailable choice shows an error and keeps the previous selection.
 
+## Spelling suggestions
+
+Right-click a word in the chat draft and choose a correction. Claude Workbench uses the Windows spelling dictionary for the selected interface language when installed. The browser menu remains available for other languages. Corrections are local and can be undone with **Ctrl+Z**.
+
 ## Follow-up messages
 
 Under **General → Follow-ups**, choose **Queue** or **Cancel**. With **Queue**, send another message while Claude is responding. Workbench sends queued messages in order as each response finishes. You can edit, reorder or remove waiting messages. A failed send stays available for retry.

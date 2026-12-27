@@ -5,6 +5,41 @@ import { runInNewContext } from 'node:vm';
 const assets = new URL('../ClaudeVsix/UI/Webview/webview/assets/', import.meta.url);
 const composer = readFileSync(new URL('composer-B3BCMq_W.js', assets), 'utf8');
 
+function checkSpelling() {
+    const script = readFileSync(new URL('../../workbench-spelling.js', assets), 'utf8');
+    const editor = { spellcheck: false, lang: '', isConnected: true, contains: node => node === text };
+    const text = { nodeType: 3, data: 'unterscheidliche Daten in FinOffice und Class1.cs' };
+    const root = { lang: 'de-DE' };
+    let menu, update;
+    const document = {
+        documentElement: root,
+        querySelectorAll: () => [editor],
+        addEventListener: (type, listener) => { if (type === 'contextmenu') menu = listener; },
+        getSelection: () => ({ isCollapsed: true }),
+        caretRangeFromPoint: x => ({ startContainer: text, startOffset: x })
+    };
+    const window = {};
+    runInNewContext(script, {
+        document, window, Node: { TEXT_NODE: 3 },
+        MutationObserver: class { constructor(callback) { update = callback; } observe() {} }
+    });
+    assert.equal(editor.spellcheck, true);
+    assert.equal(editor.lang, 'de-DE');
+    root.lang = 'fr-FR';
+    update();
+    assert.equal(editor.lang, 'fr-FR');
+    const click = clientX => menu({ target: { closest: () => editor }, clientX, clientY: 1 });
+    click(30);
+    assert.equal(window.workbenchSpelling.word(), null);
+    click(42);
+    assert.equal(window.workbenchSpelling.word(), null);
+    click(5);
+    assert.equal(window.workbenchSpelling.word(), 'unterscheidliche');
+    text.data += '!';
+    assert.equal(window.workbenchSpelling.replace('unterscheidliche', 'unterschiedliche'), false);
+}
+checkSpelling();
+
 // Exercise the packaged React state and dialog binding across successive renders.
 const start = composer.indexOf('let[Jo,Yo]=');
 const end = composer.indexOf(',rs=r?.type', start);
