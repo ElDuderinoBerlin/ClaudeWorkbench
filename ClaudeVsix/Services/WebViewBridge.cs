@@ -21,6 +21,8 @@ internal sealed class WebViewBridge : IDisposable
     private const string LastChatKey = "claude-last-chat";
     private const string QuotaKey = "claude-quota";
     private static readonly ClaudeFullAccess FullAccess = new();
+    private static readonly ClaudeQueuedFollowUpSendLocks SendLocks = new();
+    private readonly Guid _sendLockOwner = Guid.NewGuid();
     private readonly Action<JObject> _post;
     private readonly WebViewStateStore _store;
     private readonly JObject _state;
@@ -657,6 +659,7 @@ internal sealed class WebViewBridge : IDisposable
                 if (key == "localeOverride") return Task.FromResult<JToken>(new JObject { ["value"] = ClaudeLanguage.Preference(_state) });
                 goto case "get-global-state";
             case "get-global-state":
+                if (key == WebViewStateStore.QueuedFollowUpsKey) return ReadQueueAsync();
                 if (key == "viewed2025-09-15-nux" || key == "viewed2025-09-15-apikey-auth-nux") return Task.FromResult<JToken>(new JObject { ["value"] = true });
                 return Task.FromResult<JToken>(new JObject { ["value"] = _state[key] });
             case "set-setting":
@@ -672,8 +675,22 @@ internal sealed class WebViewBridge : IDisposable
                 if (key == "composerEnterBehavior") return SetChoiceAsync(key, args["value"], "enter", "cmdIfMultiline", "ctrlEnter");
                 goto case "set-global-state";
             case "set-global-state":
+                if (key == WebViewStateStore.QueuedFollowUpsKey)
+                {
+                    if (args["value"] is not JObject queues || args["changedConversations"] is not JArray ids)
+                        throw new InvalidDataException(ClaudeLanguage.T("unsupported"));
+                    return SaveQueueAsync(queues, ids);
+                }
                 if (!key.StartsWith("claude-", StringComparison.Ordinal)) return SaveSettingAsync(key, args["value"]);
                 return Task.FromResult<JToken>(new JObject { ["ok"] = true });
+            case "queued-follow-up-send-lock-acquire":
+                var claim = SendLocks.Acquire(_sendLockOwner, (string?)args["conversationId"] ?? "",
+                    (string?)args["messageId"] ?? "", (string?)args["lockId"] ?? "");
+                return Task.FromResult<JToken>(new JObject { ["acquired"] = claim.Acquired, ["alreadySent"] = claim.AlreadySent });
+            case "queued-follow-up-send-lock-release":
+                var released = SendLocks.Release(_sendLockOwner, (string?)args["conversationId"] ?? "",
+                    (string?)args["messageId"] ?? "", (string?)args["lockId"] ?? "", (bool?)args["sent"] == true);
+                return Task.FromResult<JToken>(new JObject { ["released"] = released });
             case "list-pinned-threads":
                 return Task.FromResult<JToken>(new JObject { ["threadIds"] = _state["pinnedThreadIds"] ?? new JArray() });
             case "set-pinned-threads-order":
@@ -703,6 +720,18 @@ internal sealed class WebViewBridge : IDisposable
             default:
                 return Task.FromResult<JToken>(new JObject());
         }
+    }
+
+    private async Task<JToken> ReadQueueAsync()
+    {
+        var queues = await _store.GetAsync(WebViewStateStore.QueuedFollowUpsKey) as JObject ?? new JObject();
+        return new JObject { ["value"] = queues };
+    }
+
+    private async Task<JToken> SaveQueueAsync(JObject queues, JArray ids)
+    {
+        await _store.SetQueuedFollowUpsAsync(queues, ids.Values<string>().OfType<string>());
+        return new JObject { ["ok"] = true };
     }
 
     private string FollowUpMode => (string?)_state["followUpQueueMode"] is "interrupt" or "steer" ? "steer" : "queue";
@@ -749,6 +778,7 @@ internal sealed class WebViewBridge : IDisposable
 
     public void Dispose()
     {
+        SendLocks.ReleaseOwner(_sendLockOwner);
         foreach (var turn in _activeTurns.Values) turn.Completion.TrySetCanceled();
         _activeTurns.Clear();
         foreach (var source in _suggestions.Values.ToArray()) source.Cancel();

@@ -74,3 +74,49 @@ for (const [locale, user, reply, expected] of [
     assert.equal(buildFollowUpSuggestion([turn(user, reply)], locale).text, expected);
 }
 console.log('Contextual follow-up checks passed');
+
+const app = readFileSync(new URL('app-main-CV7KqdWX.js', assets), 'utf8');
+const queueStart = app.indexOf('function xj({conversationNeedsResume:');
+const queueEnd = app.indexOf('function Cj()', queueStart);
+assert.ok(queueStart >= 0 && queueEnd > queueStart);
+const effects = [], refs = [], sent = [], releases = [];
+const queue = { chat: ['first', 'discard', 'second'].map(id => ({ id, context: { text: id, workspaceRoots: ['D:/Fixture'] } })) };
+const activeTurn = { status: 'inProgress', params: {} };
+const state = {
+    get: key => ({ Le: true, gn: false, ht: activeTurn, hn: { role: 'owner' }, Yn: 'local' })[key],
+    watch() {}
+};
+let claim;
+const runtime = {
+    ...Object.fromEntries(['Le', 'gn', 'ht', 'hn', 'Yn', 'J', 'rt', 'ln'].map(key => [key, key])),
+    K: () => state, wa: () => ({ getMaybeForConversationId: () => ({ getHostId: () => 'local' }) }),
+    Ta: () => ({ data: queue }), p: { QUEUED_FOLLOW_UPS: 'queue' },
+    $: { useEffectEvent: f => f, useRef: current => { const ref = { current }; refs.push(ref); return ref; }, useEffect: f => effects.push(f) },
+    on() {}, Pr: { dispatchMessage() {} }, u: x => x, br: () => 'lock', Pd: () => ({ trackMessageEvent() {} }), Xe: {}, St: 'local',
+    od: async () => null, Ld: () => true, Bd() {},
+    Rr: (method, { params }) => {
+        if (method.endsWith('release')) { releases.push(params); return Promise.resolve({ released: true }); }
+        return new Promise(resolve => { claim = resolve; });
+    },
+    bj: ({ context }) => ({ input: context.text }),
+    jn: async (_, { params }) => { sent.push(params.input); activeTurn.status = 'inProgress'; return { turn: { id: 'turn' } }; },
+    X: { error: assert.fail, warning: assert.fail }, U: String
+};
+runInNewContext(app.slice(queueStart, queueEnd) + ';Sj()', runtime);
+effects[0]();
+await refs[1].current;
+assert.deepEqual(sent, []);
+queue.chat.splice(1, 1);
+for (const expected of ['first', 'second']) {
+    activeTurn.status = 'completed';
+    queue.chat = refs[0].current.chat;
+    effects[0]();
+    await new Promise(resolve => setImmediate(resolve));
+    claim({ acquired: true });
+    await refs[1].current;
+    assert.equal(sent.at(-1), expected);
+    assert.equal(releases.at(-1).sent, true);
+}
+assert.deepEqual(sent, ['first', 'second']);
+assert.equal(refs[0].current.chat, undefined);
+console.log('Queued follow-ups sent once, in order, after the active turn');

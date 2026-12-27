@@ -68,6 +68,31 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     $storeCtor = $storeType.GetConstructor([Reflection.BindingFlags]'Instance,NonPublic', $null, [type[]]@([string]), $null)
     [string]$settingsPath = Join-Path $directory 'settings.json'
     $store = $storeCtor.Invoke(@($settingsPath))
+    $queueType = $assembly.GetType('ClaudeVsix.Services.ClaudeQueuedFollowUpSendLocks', $true)
+    $queueCtor = $queueType.GetConstructors([Reflection.BindingFlags]'Instance,NonPublic')[0]
+    $lockDir = [IO.Path]::Combine($directory, 'locks')
+    $first = $queueCtor.Invoke(@($lockDir))
+    $second = $queueCtor.Invoke(@($lockDir))
+    $owner = [guid]::NewGuid()
+    $other = [guid]::NewGuid()
+    try {
+        if (!$first.Acquire($owner,'chat','first','one').Item1 -or $second.Acquire($other,'chat','second','two').Item1) { throw 'Duplicate simultaneous send' }
+        if ($first.Release($other,'chat','first','one',$true)) { throw 'Foreign owner released a send' }
+        if (!$first.Release($owner,'chat','first','one',$true) -or !$second.Acquire($other,'chat','first','two').Item2) { throw 'Sent message was not acknowledged' }
+        if (!$second.Acquire($other,'chat','second','two').Item1 -or !$second.Release($other,'chat','second','two',$false)) { throw 'Queue did not advance' }
+        if (!$first.Acquire($owner,'chat','second','retry').Item1) { throw 'Failed send cannot retry' }
+        $first.ReleaseOwner($owner)
+        if (!$second.Acquire($other,'chat','second','new').Item1) { throw 'Closed view retained its lock' }
+    } finally { $first.Dispose(); $second.Dispose() }
+
+    $saveQueue = $storeType.GetMethod('SetQueuedFollowUpsAsync', [Reflection.BindingFlags]'Instance,NonPublic')
+    $another = $storeCtor.Invoke(@($settingsPath))
+    $queue = [Newtonsoft.Json.Linq.JObject]::Parse('{"first":[{"id":"one"}],"second":[{"id":"two"}]}')
+    $saveQueue.Invoke($store, @($queue, [string[]]@('first'))).GetAwaiter().GetResult() | Out-Null
+    $saveQueue.Invoke($another, @($queue, [string[]]@('second'))).GetAwaiter().GetResult() | Out-Null
+    $saveQueue.Invoke($store, @([Newtonsoft.Json.Linq.JObject]::new(), [string[]]@('first'))).GetAwaiter().GetResult() | Out-Null
+    $queues = $storeType.GetMethod('GetSnapshotAsync').Invoke($another, @()).GetAwaiter().GetResult()['queued-follow-ups']
+    if ($queues['first'] -or $queues['second'][0]['id'].ToString() -ne 'two') { throw 'Queue changes leaked across chats' }
     $state = [Newtonsoft.Json.Linq.JObject]::Parse('{}')
     $selectionType = $assembly.GetType('ClaudeVsix.Services.ClaudeModelSelection', $true)
     $catalog = [Newtonsoft.Json.Linq.JObject]::Parse('{"data":[{"model":"opus","supportedReasoningEfforts":[{"reasoningEffort":"high"},{"reasoningEffort":"max"}],"defaultReasoningEffort":"high"},{"model":"sonnet","supportedReasoningEfforts":[{"reasoningEffort":"medium"}],"defaultReasoningEffort":"medium"}]}')
