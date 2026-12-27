@@ -1,13 +1,21 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')]
-    [string]$Configuration = 'Release'
+    [string]$Configuration = 'Release',
+    [int]$ExpectedRevision = -1
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $bin = Join-Path $root "ClaudeVsix\bin\$Configuration\net472"
 $version = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $bin 'ClaudeWorkbench.dll')).Version.ToString()
+[version]$baseline = ([xml](Get-Content -Raw -LiteralPath (Join-Path $root 'ClaudeVsix\source.extension.vsixmanifest'))).PackageManifest.Metadata.Identity.Version
+if ([version]::Parse($version).ToString(3) -ne $baseline.ToString(3)) {
+    throw 'The build changed the major, minor or build component of the version.'
+}
+if ($ExpectedRevision -ge 0 -and ([version]$version).Revision -ne $ExpectedRevision) {
+    throw "Expected revision $ExpectedRevision, got $version."
+}
 $vsix = Join-Path $root "ClaudeVsix\bin\$Configuration\Claude-Workbench-for-Visual-Studio-$version.vsix"
 $archive = [IO.Compression.ZipFile]::OpenRead($vsix)
 try {

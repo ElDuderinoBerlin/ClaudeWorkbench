@@ -4,15 +4,20 @@
              Query="/*[local-name()='PackageManifest']/*[local-name()='Metadata']/*[local-name()='Identity']/@Version">
       <Output TaskParameter="Result" PropertyName="ClaudeBaselineVersion" />
     </XmlPeek>
-    <Exec Command="git rev-list --first-parent --count 5b8c650bf87df65463efb50589eb44fb6990c169..HEAD"
+    <Exec Condition="'$(BuildNumber)' == ''"
+          Command="git rev-list --first-parent --count 5b8c650bf87df65463efb50589eb44fb6990c169..HEAD"
           WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="Low">
       <Output TaskParameter="ConsoleOutput" PropertyName="ClaudeCommits" />
     </Exec>
     <PropertyGroup>
       <ClaudeVersionPrefix>$([System.Version]::Parse('$(ClaudeBaselineVersion)').ToString(3))</ClaudeVersionPrefix>
       <ClaudeBaselineRevision>$([System.Version]::Parse('$(ClaudeBaselineVersion)').Revision)</ClaudeBaselineRevision>
-      <ClaudeRevision>$([MSBuild]::Add($(ClaudeBaselineRevision), $(ClaudeCommits)))</ClaudeRevision>
-      <Version>$(ClaudeVersionPrefix).$(ClaudeRevision)</Version>
+      <BuildNumber Condition="'$(BuildNumber)' == ''">$([MSBuild]::Add($(ClaudeBaselineRevision), $(ClaudeCommits)))</BuildNumber>
+    </PropertyGroup>
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(BuildNumber)', '^[0-9]{1,5}$')) Or $(BuildNumber) &gt; 65534"
+           Text="BuildNumber must be a whole number from 0 to 65534." />
+    <PropertyGroup>
+      <Version>$(ClaudeVersionPrefix).$([System.Int32]::Parse('$(BuildNumber)'))</Version>
       <AssemblyVersion>$(Version)</AssemblyVersion>
       <FileVersion>$(Version)</FileVersion>
       <InformationalVersion>$(Version)</InformationalVersion>

@@ -164,11 +164,11 @@ The [Marketplace overview](marketplace/overview.md) and [publish manifest](marke
 
 ## Versioning
 
-The version consists of major, minor, patch, and revision numbers. The baseline is `1.1.0.8`, representing eight successful builds through commit `5b8c650`. The first commit after that baseline has version `1.1.0.9`.
+The version uses the four .NET components **Major.Minor.Build.Revision**. The first three come from `ClaudeVsix\source.extension.vsixmanifest` and stay at `1.1.0`. The build number sets the revision only. For example, `/p:BuildNumber=63` produces `1.1.0.63`.
 
-Each subsequent commit on `main` increments the revision by one. A merge counts as one commit on the main branch. Rebuilding the same commit produces the same version. The build needs Git history back to the baseline. GitHub Actions fetches the full history for this purpose.
+Without an explicit build number, `Directory.Build.targets` adds the first-parent commit count since `5b8c650` to the baseline revision of 8. Each commit on `main` increments the revision by one. A merge counts as one commit. GitHub Actions fetches the full history so the branch and tag builds of the same commit produce the same version.
 
-`Directory.Build.targets` reads the baseline version from `ClaudeVsix\source.extension.vsixmanifest` and adds the number of commits along the first-parent history since the baseline. The resulting version appears in the package manifest, filename, assemblies, and diagnostics. To publish a release, use a tag that matches this version exactly with a leading `v`.
+To override the number for a local build, pass `/p:BuildNumber=N` to MSBuild. Use a whole number from 0 to 65534. The package manifest, filename, assemblies, worker and diagnostics use the same version. To verify the revision, run `./scripts/Test-VsixPackage.ps1 -ExpectedRevision N`. For a stable release, use a matching tag such as `v1.1.0.63`.
 
 ## Credits
 

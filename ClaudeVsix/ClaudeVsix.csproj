@@ -60,7 +60,7 @@
     <PropertyGroup>
       <WorkerOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)claude-worker</WorkerOutput>
     </PropertyGroup>
-    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\ClaudeWorker\ClaudeWorker.csproj&quot; -c $(Configuration) -o &quot;$(WorkerOutput)&quot; -p:RestoreLockedMode=true -p:NuGetAudit=false" />
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\ClaudeWorker\ClaudeWorker.csproj&quot; -c $(Configuration) -o &quot;$(WorkerOutput)&quot; -p:RestoreLockedMode=true -p:NuGetAudit=false -p:BuildNumber=$(BuildNumber)" />
     <ItemGroup>
       <VSIXSourceItem Include="$(WorkerOutput)\ClaudeWorker.exe" TargetPath="claude-worker\ClaudeWorker.exe" />
       <VSIXSourceItem Include="$(WorkerOutput)\DOTNET-LICENSE.txt" TargetPath="claude-worker\DOTNET-LICENSE.txt" />
