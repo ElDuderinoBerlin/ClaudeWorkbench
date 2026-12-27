@@ -19,7 +19,7 @@ Use Claude Code from a docked chat in Visual Studio 2022 and 2026 on Windows x64
 2. Install Claude Workbench and restart Visual Studio. Open a solution or select **View → Claude Workbench**.
 3. Open **General → Claude Code** to select a model, set the working directory, and choose file access. **Read only** is the default. Git is required for worktree comparisons.
 
-**Full access** asks for confirmation before allowing access to other drives, shell commands, and the network. Choose confirmation per request, per chat (default), or per Visual Studio session under **General → Claude Code**. Selected PDFs and images can be sent directly in read-only mode.
+**Full access** asks for confirmation before allowing access to other drives, shell commands, and the network. Choose confirmation per request, per chat (default), per Visual Studio session, or until revoked under **General → Claude Code**. Confirmed chats retain access when reopened. The last option covers all chats across restarts until you switch to Read only or change the setting. Selected PDFs and images can be sent directly in read-only mode.
 
 Choose English, German, Spanish, French, or Brazilian Portuguese under **General → Language**. Use **Back to chat** to return to the conversation.
 

@@ -113,7 +113,9 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     if (!$rejected -or $state['claude-model'].ToString() -ne 'opus') { throw 'Unsupported effort was saved' }
     $flags = [Reflection.BindingFlags]'Static,NonPublic'
     $accessType = $assembly.GetType('ClaudeVsix.Services.ClaudeFullAccess', $true)
-    $access = [Activator]::CreateInstance($accessType, $true)
+    [string]$grantFile = Join-Path $directory 'test-grants.json'
+    $accessCtor = $accessType.GetConstructors([Reflection.BindingFlags]'Instance,NonPublic')[0]
+    $access = $accessCtor.Invoke(@($storeCtor.Invoke(@($grantFile))))
     $authorize = $accessType.GetMethod('Authorize', [Reflection.BindingFlags]'Instance,NonPublic')
     $update = $accessType.GetMethod('UpdateMode', [Reflection.BindingFlags]'Instance,NonPublic')
     $revoke = $accessType.GetMethod('Revoke', [Reflection.BindingFlags]'Instance,NonPublic')
@@ -152,6 +154,30 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     if (!$declined -or $turn['fullAccessConfirmed'] -or ($prompts -join ',') -ne 'chat,chat,chat,request,request,session') {
         throw 'Incorrect full-access scope, revocation or rejection'
     }
+    $settings = [Newtonsoft.Json.Linq.JObject]::Parse('{"agent-mode-by-host-id":{"local":"full-access"}}')
+    $authorize.Invoke($access, @($turn, $settings, $confirm))
+    $access = $accessCtor.Invoke(@($storeCtor.Invoke(@($grantFile))))
+    $resumed = [Newtonsoft.Json.Linq.JObject]::Parse('{"threadId":"third"}')
+    $authorize.Invoke($access, @($resumed, $settings, $deny))
+    if (!$resumed['fullAccessConfirmed']) { throw 'Restored chat lost its confirmation' }
+    $turn['threadId'] = [Newtonsoft.Json.Linq.JValue]::new('fourth')
+    $declined = $false
+    try { $authorize.Invoke($access, @($turn, $settings, $deny)) }
+    catch { $declined = $_.Exception.GetBaseException() -is [OperationCanceledException] }
+    if (!$declined -or $turn['fullAccessConfirmed']) { throw 'Chat approval leaked into a new chat' }
+    $revoke.Invoke($access, @($null))
+    $settings['claude-full-access-scope'] = [Newtonsoft.Json.Linq.JValue]::new('persistent')
+    $authorize.Invoke($access, @($turn, $settings, $confirm))
+    $access = $accessCtor.Invoke(@($storeCtor.Invoke(@($grantFile))))
+    $turn['threadId'] = [Newtonsoft.Json.Linq.JValue]::new('fifth')
+    $authorize.Invoke($access, @($turn, $settings, $deny))
+    if (!$turn['fullAccessConfirmed'] -or $prompts[-1] -ne 'persistent') { throw 'Persistent approval was lost' }
+    $update.Invoke($access, @([Newtonsoft.Json.Linq.JObject]::Parse('{"threadId":"fifth","sandboxPolicy":{"type":"readOnly"}}'), $settings))
+    $access = $accessCtor.Invoke(@($storeCtor.Invoke(@($grantFile))))
+    $declined = $false
+    try { $authorize.Invoke($access, @($turn, $settings, $deny)) }
+    catch { $declined = $_.Exception.GetBaseException() -is [OperationCanceledException] }
+    if (!$declined -or $turn['fullAccessConfirmed']) { throw 'Read-only mode failed to revoke persistent access' }
     $drop = $assembly.GetType('ClaudeVsix.UI.ClaudeFileDrop', $true)
     $files = $drop.GetMethod('ExistingFiles', $flags).Invoke($null, (, [string[]]@($file, $file, $directory)))
     if ($files.Count -ne 1 -or $files[0] -ne $file) { throw 'Duplicate or non-file drop' }

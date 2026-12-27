@@ -20,7 +20,9 @@ internal sealed class WebViewBridge : IDisposable
     private const string RpcPrefix = "vscode://codex/";
     private const string LastChatKey = "claude-last-chat";
     private const string QuotaKey = "claude-quota";
-    private static readonly ClaudeFullAccess FullAccess = new();
+    // Keep host confirmations out of the WebView settings and the worker's configuration.
+    private static readonly ClaudeFullAccess FullAccess = new(new WebViewStateStore(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix", "confirmed-full-access.json")));
     private static readonly ClaudeQueuedFollowUpSendLocks SendLocks = new();
     private readonly Guid _sendLockOwner = Guid.NewGuid();
     private readonly Action<JObject> _post;
@@ -200,7 +202,7 @@ internal sealed class WebViewBridge : IDisposable
                 if (key == ClaudeFullAccess.Setting)
                 {
                     FullAccess.Revoke();
-                    await SetChoiceAsync(key, message["value"], "request", "chat", "session");
+                    await SetChoiceAsync(key, message["value"], "request", "chat", "session", "persistent");
                     break;
                 }
                 if (key == "claude-permission") FullAccess.Revoke();
@@ -408,6 +410,7 @@ internal sealed class WebViewBridge : IDisposable
         ThreadHelper.ThrowIfNotOnUIThread();
         var duration = ClaudeLanguage.T(scope switch
         {
+            "persistent" => "confirmPersistent",
             "session" => "scopeSession",
             "chat" => "scopeChat",
             _ => "scopeRequest"
@@ -441,6 +444,11 @@ internal sealed class WebViewBridge : IDisposable
             }
             var result = await _engine.RequestAsync(method, args, method == "thread/start" ? Root : "");
             if (workspace != _engine.Workspace) return result;
+            if (method is "thread/start" or "thread/resume" && FullAccess.RestoreMode(args, _state))
+            {
+                result["sandbox"] = new JObject { ["type"] = "dangerFullAccess" };
+                result["approvalPolicy"] = "never";
+            }
             if (method is "thread/resume" or "turn/start" && (string?)args["threadId"] is { Length: > 0 } id)
             {
                 _chatRoute = "/local/" + Uri.EscapeDataString(id);

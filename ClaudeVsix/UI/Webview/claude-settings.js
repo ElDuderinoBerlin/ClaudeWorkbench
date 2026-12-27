@@ -17,7 +17,7 @@
             ['edit', t.edit]
         ]],
         ['claude-full-access-scope', t.fullAccessScope, 'chat', [
-            ['request', t.scopeRequest], ['chat', t.scopeChat], ['session', t.scopeSession]
+            ['request', t.scopeRequest], ['chat', t.scopeChat], ['session', t.scopeSession], ['persistent', t.scopePersistent]
         ]],
         ['claude-context', t.context, 'true', [
             ['true', t.on], ['false', t.off]

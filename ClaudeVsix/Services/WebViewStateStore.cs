@@ -169,6 +169,31 @@ internal sealed class WebViewStateStore
         catch (Exception) when (previous.IsFaulted) { }
     }
 
+    internal bool HasFullAccessApproval(string key) => WithLock(() =>
+        ReadState()[key] is { Type: JTokenType.Boolean } flag && flag.Value<bool>());
+
+    internal void SaveFullAccessApproval(string key) => WithLock(() =>
+    {
+        var grants = ReadState();
+        grants[key] = true;
+        SaveState(grants);
+        return true;
+    });
+
+    internal void RevokeFullAccess(string? threadId) => WithLock(() =>
+    {
+        var grants = ReadState();
+        if (grants.Count == 0) return false;
+        if (string.IsNullOrEmpty(threadId)) grants.RemoveAll();
+        else
+        {
+            var changed = grants.Remove("all");
+            if (!grants.Remove("chat:" + threadId) && !changed) return false;
+        }
+        SaveState(grants);
+        return true;
+    });
+
     private T WithLock<T>(Func<T> operation)
     {
         using var mutex = new Mutex(false, _mutexName);
