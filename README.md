@@ -124,7 +124,9 @@ Read only, Plan, and Read and edit use Claude Code’s restricted mode. Read onl
 
 **Full access** in the chat asks for confirmation once per chat by default. Under **General → Claude Code → Confirm full access**, choose **Per request**, **Per chat**, or **Per Visual Studio session**. The session option covers all chats in the current Visual Studio process. Switching to Read only, changing the confirmation setting, or closing Visual Studio revokes the grant. Only the preference is saved. Once confirmed, Claude can read and change files on any accessible drive, run shell commands, and use web tools. Visual Studio reviews changes in the workspace Git repository. Files outside it may change without appearing in the comparison. Declining cancels the request. Claude Code policies and Windows permissions still apply.
 
-AI-generated follow-up suggestions are off by default and generate additional model requests when enabled. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
+Follow-up suggestions use the latest reply to propose a concrete next step. Press **Tab** in the empty composer to edit a suggestion before sending it. For example, when Claude offers to start step 1 or push commits first, the suggested draft can ask to start step 1 and keep the commits local.
+
+Optional AI-generated suggestions use the selected model and include up to two earlier exchanges for context. They are off by default and use additional model requests when enabled. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 
 Claude Workbench stores settings and chat history locally in `%LOCALAPPDATA%\ClaudeVsix`. Claude Code manages its own session transcripts. **View → Claude Runtime Diagnostics** shows the worker version, process ID, CLI path, and last startup error.
 

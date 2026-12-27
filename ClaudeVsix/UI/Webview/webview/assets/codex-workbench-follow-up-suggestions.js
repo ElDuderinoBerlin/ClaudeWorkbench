@@ -1,6 +1,8 @@
 // Contextual follow-up drafts derived from the completed local conversation.
 const languages = {
     en: {
+        start: (step, push) => `Start with step ${step}${push ? ' and keep the commits local for now' : ''}.`,
+        offer: action => `Please ${action}.`,
         next: text => `Please carry out the next step you described. ${text}`,
         review: file => `Continue with the next open item in ${file}, verify the result, and check it off when complete.`,
         verify: file => `Review the changes in ${file} and run the relevant checks.`,
@@ -8,6 +10,8 @@ const languages = {
         accept: 'Use suggestion'
     },
     de: {
+        start: (step, push) => `Starte mit Schritt ${step}${push ? ' und lass die Commits vorerst lokal' : ''}.`,
+        offer: action => `Bitte ${action}.`,
         next: text => `Bitte setze den vorgeschlagenen nächsten Schritt um. ${text}`,
         review: file => `Arbeite den nächsten offenen Punkt in ${file} ab, prüfe das Ergebnis und hake ihn bei Erfolg ab.`,
         verify: file => `Prüfe die Änderungen in ${file} und führe die passenden Tests aus.`,
@@ -15,6 +19,8 @@ const languages = {
         accept: 'Vorschlag übernehmen'
     },
     fr: {
+        start: (step, push) => `Commence par l’étape ${step}${push ? ' et garde les commits en local pour le moment' : ''}.`,
+        offer: action => `Oui, merci de ${action}.`,
         next: text => `Effectue la prochaine étape proposée. ${text}`,
         review: file => `Traite le prochain point ouvert dans ${file}, vérifie le résultat et coche-le une fois terminé.`,
         verify: file => `Vérifie les modifications dans ${file} et exécute les tests pertinents.`,
@@ -22,6 +28,8 @@ const languages = {
         accept: 'Utiliser la suggestion'
     },
     es: {
+        start: (step, push) => `Empieza por el paso ${step}${push ? ' y deja los commits en local por ahora' : ''}.`,
+        offer: action => `Sí, por favor, ${action}.`,
         next: text => `Realiza el siguiente paso propuesto. ${text}`,
         review: file => `Continúa con el siguiente punto pendiente en ${file}, verifica el resultado y márcalo como completado.`,
         verify: file => `Revisa los cambios en ${file} y ejecuta las pruebas pertinentes.`,
@@ -29,6 +37,8 @@ const languages = {
         accept: 'Usar sugerencia'
     },
     pt: {
+        start: (step, push) => `Comece pela etapa ${step}${push ? ' e mantenha os commits locais por enquanto' : ''}.`,
+        offer: action => `Sim, por favor, ${action}.`,
         next: text => `Execute a próxima etapa proposta. ${text}`,
         review: file => `Trabalhe no próximo item aberto em ${file}, verifique o resultado e marque-o como concluído.`,
         verify: file => `Revise as alterações em ${file} e execute os testes pertinentes.`,
@@ -81,6 +91,36 @@ function nextStep(assistantText) {
     return null;
 }
 
+// Use a concrete next step or a choice offered in the last reply. Never turn
+// a request for approval into an authorization to publish or delete anything.
+function suggestedAction(assistantText, language) {
+    const prose = assistantText.replace(/```[\s\S]*?```/g, '').replace(/[*`]/g, '');
+    const lines = prose.split(/\r?\n/).filter(line => line.trim()).slice(-6);
+    const closing = lines.join(' ');
+    const step = closing.match(/(?:^|\s)(?:schritt|step|étape|paso|passo|etapa)\s+(\d{1,3})\b/iu);
+    const start = /\b(?:beginn(?:en|e)?|anfangen|starte[n]?|start|begin|commencer|empezar|comenzar|começar|iniciar)\b/iu;
+    if (step && start.test(closing)) {
+        const push = /\b(?:push(?:en|ed|ing)?|pushed|pousse[r]?|enviar)\b/iu.test(closing);
+        return languages[language].start(step[1], push);
+    }
+    const question = lines.at(-1)?.trim();
+    if (!question?.endsWith('?') || question.length > 200) return null;
+    const offer = question.match(/^(?:soll ich|möchtest du,? dass ich|should i|would you like me to|do you want me to|veux-tu que je|¿quieres que|quer que eu)\s+(.+)\?$/iu);
+    if (!offer || /\b(?:push\w*|commit\w*|publish\w*|deploy\w*|delete\w*|lösch\w*|veröffent\w*|freigeb\w*|versend\w*|send\w*|transfer\w*|enviar|publicar|supprimer|eliminar|apagar)\b/iu.test(offer[1])) return null;
+    return languages[language].offer(offer[1]);
+}
+
+function recentContext(turns, index) {
+    return turns.slice(0, index).filter(turn => turn?.status === 'completed' && !turn.error)
+        .slice(-2).map(turn => {
+            const answer = [...(turn.items ?? [])].reverse().find(item => item?.type === 'agentMessage');
+            return {
+                user: extractPromptRequest(getUserText(turn)).slice(0, 700),
+                assistant: (answer?.text ?? '').slice(-900)
+            };
+        }).filter(turn => turn.user || turn.assistant);
+}
+
 function fileName(path) {
     return typeof path === 'string' ? path.replace(/\\/g, '/').split('/').pop() : null;
 }
@@ -104,9 +144,7 @@ function getUserText(turn) {
 function extractPromptRequest(text) {
     // The WebView prepends English headings for attached files and other context.
     // Use the same request marker as the app-server conversation store.
-    const marker = '## My request for Codex:';
-    const index = text.lastIndexOf(marker);
-    return (index < 0 ? text : text.slice(index + marker.length)).trim();
+    return text.split(/## My request for (?:Codex|Claude):/iu).at(-1).trim();
 }
 
 export function buildFollowUpSuggestion(turns, locale) {
@@ -139,10 +177,12 @@ export function buildFollowUpSuggestion(turns, locale) {
     const reviewFile = files.find(file => reviewPattern.test(file)) ??
         (assistantText.match(reviewPattern)?.[0] || userText.match(reviewPattern)?.[0]);
 
+    const action = suggestedAction(assistantText, language);
     const step = nextStep(assistantText);
     const stepLanguage = step ? detectLanguage(step, 2) ?? detectLanguage(assistantText, 2) : null;
     let text;
-    if (step && (!stepLanguage || stepLanguage === language)) text = words.next(step);
+    if (action) text = action;
+    else if (step && (!stepLanguage || stepLanguage === language)) text = words.next(step);
     else if (reviewFile) text = words.review(reviewFile);
     else if (files.length > 0) text = words.verify(files[0]);
     else text = words.fallback;
@@ -155,6 +195,7 @@ export function buildFollowUpSuggestion(turns, locale) {
             turnId: turn.turnId ?? assistant.id ?? null,
             language,
             languageFromConversation: Boolean(conversationLanguage),
+            recentTurns: recentContext(turns, index),
             userText: userRequest.slice(0, 2400),
             assistantText: assistantText.slice(-6400),
             files: files.slice(0, 8)
