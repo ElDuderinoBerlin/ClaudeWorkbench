@@ -169,6 +169,34 @@ internal sealed class WebViewStateStore
         catch (Exception) when (previous.IsFaulted) { }
     }
 
+    // Share one CLI lookup across Visual Studio processes using the same settings.
+    internal async Task RefreshQuotaAsync(Func<Task> refresh, CancellationToken cancellation)
+    {
+        var path = _stateFile + ".quota";
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        FileStream? lease = null;
+        for (var attempt = 0; lease == null; attempt++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            try { lease = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (attempt < 20) { await Task.Delay(1000, cancellation); }
+        }
+        using (lease)
+        {
+            var now = DateTime.UtcNow;
+            var timestamp = new byte[sizeof(long)];
+            if (await lease.ReadAsync(timestamp, 0, timestamp.Length, cancellation) == timestamp.Length)
+            {
+                var elapsed = now.Ticks - BitConverter.ToInt64(timestamp, 0);
+                if (elapsed >= 0 && elapsed < TimeSpan.FromMinutes(5).Ticks) return;
+            }
+            lease.Position = 0;
+            await lease.WriteAsync(BitConverter.GetBytes(now.Ticks), 0, timestamp.Length, cancellation);
+            await lease.FlushAsync(cancellation);
+            await refresh();
+        }
+    }
+
     internal bool HasFullAccessApproval(string key) => WithLock(() =>
         ReadState()[key] is { Type: JTokenType.Boolean } flag && flag.Value<bool>());
 

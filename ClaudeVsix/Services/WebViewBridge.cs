@@ -20,6 +20,9 @@ internal sealed class WebViewBridge : IDisposable
     private const string RpcPrefix = "vscode://codex/";
     private const string LastChatKey = "claude-last-chat";
     private const string QuotaKey = "claude-quota";
+    private readonly CancellationTokenSource _quotaLifetime = new();
+    private bool _quotaPolling;
+    private bool _signedIn;
     // Keep host confirmations out of the WebView settings and the worker's configuration.
     private static readonly ClaudeFullAccess FullAccess = new(new WebViewStateStore(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix", "confirmed-full-access.json")));
@@ -543,10 +546,7 @@ internal sealed class WebViewBridge : IDisposable
         }
         if (method == "runtime/quota" && message["params"] is JObject limits)
         {
-            var quota = _state[QuotaKey] as JObject ?? new JObject();
-            foreach (var window in limits.Properties()) quota[window.Name] = window.Value;
-            SaveAsync(QuotaKey, quota).FileAndForget("ClaudeVsix/Quota");
-            PostQuota();
+            UpdateQuotaAsync(limits).FileAndForget("ClaudeVsix/Quota");
             return;
         }
         var parameters = message["params"];
@@ -573,6 +573,12 @@ internal sealed class WebViewBridge : IDisposable
             var status = await _engine.RequestAsync("account/read", new JObject { ["refresh"] = refresh });
             response["loggedIn"] = status["loggedIn"];
             response["account"] = status["account"];
+            _signedIn = (bool?)status["loggedIn"] == true;
+            if (_signedIn && !_quotaPolling && !_quotaLifetime.IsCancellationRequested)
+            {
+                _quotaPolling = true;
+                PollQuotaAsync(_quotaLifetime.Token).FileAndForget("ClaudeVsix/PollQuota");
+            }
         }
         catch (Exception ex)
         {
@@ -588,6 +594,54 @@ internal sealed class WebViewBridge : IDisposable
         _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("user-saved-config") });
         _post(new JObject { ["type"] = "query-cache-invalidate", ["queryKey"] = new JArray("models", "list") });
         _post(new JObject { ["type"] = "claude-models-changed" });
+    }
+
+    private async Task PollQuotaAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            while (!cancellation.IsCancellationRequested)
+            {
+                var started = DateTime.UtcNow;
+                if (_signedIn)
+                {
+                    try
+                    {
+                        await _store.RefreshQuotaAsync(async () =>
+                        {
+                            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(cancellation);
+                            var limits = await _engine.RequestAsync("account/usage", new JObject());
+                            if (_signedIn && !cancellation.IsCancellationRequested && limits is JObject data && data.HasValues)
+                                await UpdateQuotaAsync(data);
+                        }, cancellation);
+                        var shared = await _store.GetAsync(QuotaKey);
+                        if (_signedIn && !cancellation.IsCancellationRequested && shared is JObject snapshot)
+                            await UpdateQuotaAsync(snapshot, save: false);
+                    }
+                    catch (Exception) when (!cancellation.IsCancellationRequested)
+                    {
+                        RuntimeDiagnostics.Write("quota-refresh-failed", _state);
+                    }
+                }
+                var remaining = TimeSpan.FromMinutes(5) - (DateTime.UtcNow - started);
+                if (remaining > TimeSpan.Zero) await Task.Delay(remaining, cancellation);
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+    }
+
+    private Task UpdateQuotaAsync(JObject limits, bool save = true)
+    {
+        var quota = _state[QuotaKey] as JObject ?? new JObject();
+        foreach (var window in limits.Properties())
+        {
+            if (window.Value is not JObject data || data["updatedAt"]?.Type != JTokenType.Integer) continue;
+            if ((long)data["updatedAt"]! >= ((long?)quota[window.Name]?["updatedAt"] ?? 0))
+                quota[window.Name] = window.Value.DeepClone();
+        }
+        _state[QuotaKey] = quota;
+        PostQuota();
+        return save ? _store.SetAsync(QuotaKey, quota) : Task.CompletedTask;
     }
 
     private void PostQuota()
@@ -798,6 +852,7 @@ internal sealed class WebViewBridge : IDisposable
 
     public void Dispose()
     {
+        _quotaLifetime.Cancel();
         SendLocks.ReleaseOwner(_sendLockOwner);
         foreach (var turn in _activeTurns.Values) turn.Completion.TrySetCanceled();
         _activeTurns.Clear();

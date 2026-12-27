@@ -9,7 +9,7 @@ Use Claude Code from a docked chat in Visual Studio 2022 and 2026 on Windows x64
 - Press **Alt+K** to add selected code to the draft. Press **Alt+7** to preview an inline edit and apply it when ready.
 - Right-click a selection, file, or project to explain code, write unit tests, review changes, or draft a commit message or pull request description.
 - Review file changes in the chat or in a Visual Studio comparison window. The separate window supports keeping, undoing, and redoing changes.
-- Check the five-hour and weekly usage limits when Claude Code reports them.
+- Check the five-hour and weekly usage limits. Claude Workbench refreshes them every five minutes while signed in and during chat requests.
 
 ![Claude Workbench chat with five attached source files and a draft request](https://raw.githubusercontent.com/ElDuderinoBerlin/ClaudeWorkbench/main/marketplace/screenshots/claude.chat.png)
 

@@ -104,7 +104,7 @@ For requests with write access, the host starts a separate worker that compares 
 
 The outer orange ring shows usage against the five-hour limit. The inner blue ring shows weekly usage. Hover over the indicator or focus it with the keyboard to see both percentages. Click it to see the reset times and the last update. A dismissible warning appears above the input field when Claude Code reports a warning or usage reaches 90%.
 
-Claude Workbench updates the display from `rate_limit_event` events during chat requests. The last reported values remain visible until the corresponding time window expires. A dash indicates missing data. Opening the usage panel sends no model request. [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/python)
+While signed in, Claude Workbench checks the five-hour and weekly limits in the background every five minutes using Claude Code's `get_usage` control request. It also updates the display from `rate_limit_event` events during chat requests. Background checks send no chat message. The last reported values remain visible until the corresponding time window expires. A dash indicates missing data. Opening the usage panel sends no model request. [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/python)
 
 ## Settings
 

@@ -214,10 +214,22 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     Add-Type -TypeDefinition @"
 using System.Threading.Tasks;
 public static class ReviewState {
+    public static int QuotaCalls;
+    public static Task RefreshQuota() { QuotaCalls++; return Task.CompletedTask; }
     public static Task<bool> Dirty(string path) => Task.FromResult(true);
     public static Task<bool> Saved(string path) => Task.FromResult(false);
 }
 "@
+    $refreshQuota = $storeType.GetMethod('RefreshQuotaAsync', [Reflection.BindingFlags]'Instance,NonPublic')
+    $refresh = [Delegate]::CreateDelegate([Func[Threading.Tasks.Task]], [ReviewState].GetMethod('RefreshQuota'))
+    $cancel = [Threading.CancellationToken]::None
+    $refreshQuota.Invoke($store, @($refresh, $cancel)).GetAwaiter().GetResult() | Out-Null
+    $otherStore = $storeCtor.Invoke(@($settingsPath))
+    $refreshQuota.Invoke($otherStore, @($refresh, $cancel)).GetAwaiter().GetResult() | Out-Null
+    if ([ReviewState]::QuotaCalls -ne 1) { throw 'Duplicate quota lookup across windows' }
+    [IO.File]::WriteAllBytes($settingsPath + '.quota', [BitConverter]::GetBytes([DateTime]::UtcNow.AddMinutes(-5).Ticks))
+    $refreshQuota.Invoke($otherStore, @($refresh, $cancel)).GetAwaiter().GetResult() | Out-Null
+    if ([ReviewState]::QuotaCalls -ne 2) { throw 'Quota was not refreshed after five minutes' }
     $callbackType = [Func[string,Threading.Tasks.Task[bool]]]
     $dirty = [Delegate]::CreateDelegate($callbackType, [ReviewState].GetMethod('Dirty'))
     $saved = [Delegate]::CreateDelegate($callbackType, [ReviewState].GetMethod('Saved'))
