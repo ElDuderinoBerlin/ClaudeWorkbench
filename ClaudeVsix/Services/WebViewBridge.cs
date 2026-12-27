@@ -192,6 +192,7 @@ internal sealed class WebViewBridge : IDisposable
                 Process.Start(new ProcessStartInfo("https://claude.ai/settings/usage") { UseShellExecute = true });
                 break;
             case "claude-settings-request":
+                await FullAccess.RefreshSettingsAsync(_store, _state);
                 var catalog = await _engine.RequestAsync("model/list", new JObject());
                 _post(new JObject
                 {
@@ -202,13 +203,17 @@ internal sealed class WebViewBridge : IDisposable
                 });
                 break;
             case "claude-settings-set":
-                if (key == ClaudeFullAccess.Setting)
+                if (key is ClaudeFullAccess.Setting or "claude-permission")
                 {
+                    await FullAccess.RefreshSettingsAsync(_store, _state);
+                    if (JToken.DeepEquals(_state[key], message["value"])) break;
                     FullAccess.Revoke();
-                    await SetChoiceAsync(key, message["value"], "request", "chat", "session", "persistent");
-                    break;
+                    if (key == ClaudeFullAccess.Setting)
+                    {
+                        await SetChoiceAsync(key, message["value"], "request", "chat", "session", "persistent");
+                        break;
+                    }
                 }
-                if (key == "claude-permission") FullAccess.Revoke();
                 if (key is "claude-model" or "claude-permission" or "claude-effort" or "claude-max-turns" or "claude-directory" or "claude-executable" or "claude-context" or "openOnStartup")
                 {
                     if (key == "claude-model" || key == "claude-effort")
@@ -386,6 +391,7 @@ internal sealed class WebViewBridge : IDisposable
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
             if (method == "turn/steer" && (string?)args["threadId"] is { } id && _turnOptions.TryGetValue(id, out var options))
                 foreach (var setting in options.Properties()) args[setting.Name] ??= setting.Value.DeepClone();
+            await FullAccess.RefreshSettingsAsync(_store, _state);
             FullAccess.Authorize(args, _state, ConfirmFullAccess);
         }
         else if (method == "thread/settings/update")
@@ -399,8 +405,10 @@ internal sealed class WebViewBridge : IDisposable
         }
         else if (method == "thread/archive")
         {
-            FullAccess.Revoke((string?)args["threadId"]);
+            FullAccess.ForgetChat((string?)args["threadId"]);
         }
+        if (method is "thread/start" or "thread/resume")
+            await FullAccess.RefreshSettingsAsync(_store, _state);
         if (method == "turn/steer") return await ReplaceTurnAsync(args);
         if (method == "config/batchWrite") return await SaveModelSelectionAsync(args);
         if (method == "config/value/write" && (string?)args["keyPath"] is "model" or "model_reasoning_effort")

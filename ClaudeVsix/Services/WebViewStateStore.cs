@@ -208,14 +208,14 @@ internal sealed class WebViewStateStore
         return true;
     });
 
-    internal void RevokeFullAccess(string? threadId) => WithLock(() =>
+    internal void RevokeFullAccess(string? threadId, bool chatOnly = false) => WithLock(() =>
     {
         var grants = ReadState();
         if (grants.Count == 0) return false;
         if (string.IsNullOrEmpty(threadId)) grants.RemoveAll();
         else
         {
-            var changed = grants.Remove("all");
+            var changed = !chatOnly && grants.Remove("all");
             if (!grants.Remove("chat:" + threadId) && !changed) return false;
         }
         SaveState(grants);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using ClaudeWorkbench;
 using Newtonsoft.Json.Linq;
 
@@ -13,6 +14,25 @@ internal sealed class ClaudeFullAccess
     private bool _session;
 
     internal ClaudeFullAccess(WebViewStateStore grants) => _grants = grants;
+
+    // Other Visual Studio processes can change the preference after this window has opened.
+    internal async Task RefreshSettingsAsync(WebViewStateStore store, JObject settings)
+    {
+        var current = await store.GetSnapshotAsync();
+        if (!JToken.DeepEquals(settings[Setting], current[Setting])) _session = false;
+        foreach (var key in new[] { Setting, "claude-permission" })
+        {
+            if (current[key] is { } value) settings[key] = value.DeepClone();
+            else settings.Remove(key);
+        }
+    }
+
+    internal void ForgetChat(string? threadId)
+    {
+        if (string.IsNullOrEmpty(threadId)) return;
+        _selected.Remove(threadId!);
+        _grants.RevokeFullAccess(threadId, chatOnly: true);
+    }
 
     internal void Revoke(string? threadId = null)
     {

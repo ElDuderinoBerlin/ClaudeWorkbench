@@ -178,6 +178,24 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     try { $authorize.Invoke($access, @($turn, $settings, $deny)) }
     catch { $declined = $_.Exception.GetBaseException() -is [OperationCanceledException] }
     if (!$declined -or $turn['fullAccessConfirmed']) { throw 'Read-only mode failed to revoke persistent access' }
+    $refreshSettings = $accessType.GetMethod('RefreshSettingsAsync', [Reflection.BindingFlags]'Instance,NonPublic')
+    $forget = $accessType.GetMethod('ForgetChat', [Reflection.BindingFlags]'Instance,NonPublic')
+    $set = $storeType.GetMethod('SetAsync')
+    $set.Invoke($another, @('claude-full-access-scope', [Newtonsoft.Json.Linq.JValue]::new('session'))).GetAwaiter().GetResult() | Out-Null
+    $refreshSettings.Invoke($access, @($store, $settings)).GetAwaiter().GetResult() | Out-Null
+    $authorize.Invoke($access, @($turn, $settings, $confirm))
+    if ($prompts[-1] -ne 'session') { throw 'Another window did not see the session preference' }
+    $forget.Invoke($access, @('fifth'))
+    $turn['threadId'] = [Newtonsoft.Json.Linq.JValue]::new('sixth')
+    $authorize.Invoke($access, @($turn, $settings, $deny))
+    $set.Invoke($another, @('claude-full-access-scope', [Newtonsoft.Json.Linq.JValue]::new('persistent'))).GetAwaiter().GetResult() | Out-Null
+    $refreshSettings.Invoke($access, @($store, $settings)).GetAwaiter().GetResult() | Out-Null
+    $authorize.Invoke($access, @($turn, $settings, $confirm))
+    if ($prompts[-1] -ne 'persistent') { throw 'Another window did not see the persistent preference' }
+    $forget.Invoke($access, @('sixth'))
+    $turn['threadId'] = [Newtonsoft.Json.Linq.JValue]::new('seventh')
+    $authorize.Invoke($access, @($turn, $settings, $deny))
+    $revoke.Invoke($access, @($null))
     $drop = $assembly.GetType('ClaudeVsix.UI.ClaudeFileDrop', $true)
     $files = $drop.GetMethod('ExistingFiles', $flags).Invoke($null, (, [string[]]@($file, $file, $directory)))
     if ($files.Count -ne 1 -or $files[0] -ne $file) { throw 'Duplicate or non-file drop' }
