@@ -38,6 +38,8 @@ jobs:
           "path=$vsix" >> $env:GITHUB_OUTPUT
           "name=$(Split-Path -Leaf $vsix)" >> $env:GITHUB_OUTPUT
           ./scripts/Publish-Marketplace.ps1 -ValidateOnly
+          node scripts/Test-Composer.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/Test-Worker.ps1
           dotnet run --file scripts/Test-Account.cs -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
