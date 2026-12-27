@@ -52,6 +52,12 @@ After `/clear`, reopening the solution starts with a fresh draft until you send 
 
 `/compact` requires a resumable Claude Code session and uses your Claude quota. The model and effort settings persist across Visual Studio restarts. An unavailable choice shows an error and keeps the previous selection.
 
+## Follow-up messages
+
+Under **General → Follow-ups**, choose **Queue** or **Cancel**. With **Queue**, send another message while Claude is responding. Workbench sends queued messages in order as each response finishes. You can edit, reorder or remove waiting messages. A failed send stays available for retry.
+
+With **Cancel**, sending a follow-up stops the current response and starts a new Claude Code request in the same chat. You can also choose **Cancel** on a waiting message to send it immediately. Use **Stop** or `/stop` to end the current response without sending a replacement.
+
 ## File attachments
 
 Drag files, folders, or projects from Solution Explorer into the chat. You can also drag files from Windows Explorer or use **+ → Add photos & files** to select multiple files. Long lists wrap into rows and scroll vertically. Use the **X** on a file to remove it from the draft.
