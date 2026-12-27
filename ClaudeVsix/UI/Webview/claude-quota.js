@@ -1,4 +1,4 @@
-// Claude Code reports account limits in the chat stream. Keep this UI outside the upstream bundle.
+// Keep the account limits and their reset times outside the upstream bundle.
 (function () {
     'use strict';
     const locale = document.documentElement.lang || 'en';
@@ -31,8 +31,8 @@
         .claude-quota-ring { stroke:var(--fill); stroke-linecap:round; }
         .claude-quota .outer { --fill:#e68762; }
         .claude-quota .inner { --fill:#75baf4; }
-        .claude-quota-tip { position:fixed; z-index:2147483647;
-            width:min(270px,calc(100vw - 24px)); padding:10px 12px; border:1px solid var(--vscode-panel-border);
+        .claude-quota-tip { position:fixed; z-index:2147483647; box-sizing:border-box;
+            width:min(320px,calc(100vw - 24px)); padding:10px 12px; border:1px solid var(--vscode-panel-border);
             border-radius:10px; background:var(--vscode-editorHoverWidget-background,var(--vscode-sideBar-background));
             box-shadow:0 6px 16px #0005; line-height:21px; text-align:left; pointer-events:none; }
         .claude-quota-tip::after { content:""; position:absolute; bottom:-5px; left:var(--arrow); width:9px; height:9px;
@@ -42,7 +42,9 @@
         .claude-quota-tip.below::after { top:-5px; bottom:auto; transform:rotate(225deg); }
         .claude-quota-tip .row { gap:8px; }
         .claude-quota-tip .row::before { content:""; flex:0 0 8px; height:8px; border-radius:50%; background:var(--fill); }
-        .claude-quota-tip strong { margin-left:auto; font-variant-numeric:tabular-nums; }
+        .claude-quota-tip strong { margin-left:auto; font-variant-numeric:tabular-nums; white-space:nowrap; }
+        .claude-quota-tip .reset { margin:0 0 0 16px; line-height:1.4; }
+        .claude-quota-tip .reset:not([hidden]) + .row { margin-top:6px; }
         .claude-quota-warning { display:flex; gap:8px; align-items:center; padding:7px 10px; margin-bottom:5px;
             border:1px solid color-mix(in srgb,#d97757 35%,transparent); border-radius:12px;
             background:color-mix(in srgb,#d97757 12%,var(--vscode-sideBar-background)); }
@@ -145,12 +147,17 @@
         const row = element('span', 'row ' + position);
         const value = element('strong', '');
         row.append(element('span', '', label), value);
-        tip.append(row);
-        return { ring, value };
+        const reset = element('div', 'muted reset');
+        tip.append(row, reset);
+        return { ring, value, reset };
     });
     function showTip() {
         if (!tip.isConnected) document.body.append(tip);
         tip.hidden = false;
+        render();
+    }
+
+    function positionTip() {
         const bounds = indicator.getBoundingClientRect();
         const center = bounds.left + bounds.width / 2;
         const left = Math.max(8, Math.min(center - tip.offsetWidth + 60, window.innerWidth - tip.offsetWidth - 8));
@@ -188,11 +195,13 @@
         if (!data.resetsAt) return '';
         const reset = new Date(data.resetsAt * 1000);
         const minutes = Math.ceil((reset.getTime() - now) / 60000);
-        const time = (name === 'five_hour' ? clock : dateTime).format(reset);
+        const sameDay = reset.toDateString() === new Date(now).toDateString();
+        const timeOnly = name === 'five_hour' && sameDay;
+        const time = (timeOnly ? clock : dateTime).format(reset);
         const days = Math.floor(minutes / 1440);
         const hours = Math.floor(minutes / 60) % 24;
         const duration = days ? `${days} ${t.days} ${hours} h` : hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
-        const template = name === 'five_hour' ? t.resetTime : t.reset;
+        const template = timeOnly ? t.resetTime : t.reset;
         return template.replace('{0}', time).replace('{1}', duration);
     }
 
@@ -210,14 +219,17 @@
         const ordered = available.slice().sort((a, b) =>
             Number(!!b.urgent) - Number(!!a.urgent) || (b.data.percent ?? -1) - (a.data.percent ?? -1));
         const captions = active.map(({ label, data }, index) => {
-            const { ring, value } = gauges[index];
+            const { ring, value, reset } = gauges[index];
+            reset.textContent = data ? resetText(active[index].name, data, now) : '';
+            reset.hidden = !reset.textContent;
             const used = data?.percent;
             value.textContent = used == null ? '–' : t.used.replace('{0}', percent.format(used / 100));
             ring.style.visibility = used > 0 ? 'visible' : 'hidden';
             ring.setAttribute('stroke-dasharray', (used ?? 0) + ' 100');
-            return label + ' ' + value.textContent;
+            return [label + ' ' + value.textContent, reset.textContent].filter(Boolean).join(' · ');
         });
         indicator.setAttribute('aria-label', [title, ...captions].join(' · '));
+        if (!tip.hidden) positionTip();
 
         const alert = ordered.find(item => item.urgent && !dismissed.has(item.name + ':' + item.data.resetsAt));
         warning.hidden = !alert;

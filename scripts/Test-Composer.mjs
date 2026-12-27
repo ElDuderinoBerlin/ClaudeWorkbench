@@ -40,6 +40,20 @@ function checkSpelling() {
 }
 checkSpelling();
 
+const quota = readFileSync(new URL('../../claude-quota.js', assets), 'utf8');
+const formatReset = runInNewContext(`(() => {
+    ${quota.slice(quota.indexOf('    function resetText('), quota.indexOf('    function render()'))}
+    return resetText;
+})()`, {
+    t: { days: 'd', reset: 'Date {0} · in {1}', resetTime: 'Time {0} · in {1}' },
+    clock: { format: () => '12:30' }, dateTime: { format: () => 'Mon 12:30' }
+});
+const now = new Date(2030, 0, 1, 11, 0).getTime();
+assert.equal(formatReset('five_hour', { resetsAt: now / 1000 + 5400 }, now), 'Time 12:30 · in 1 h 30 min');
+assert.equal(formatReset('seven_day', { resetsAt: now / 1000 + 90000 }, now), 'Date Mon 12:30 · in 1 d 1 h');
+assert.equal(formatReset('five_hour', { resetsAt: now / 1000 + 86400 }, now), 'Date Mon 12:30 · in 1 d 0 h');
+assert.equal(formatReset('seven_day', {}, now), '');
+
 // Exercise the packaged React state and dialog binding across successive renders.
 const start = composer.indexOf('let[Jo,Yo]=');
 const end = composer.indexOf(',rs=r?.type', start);
