@@ -64,6 +64,86 @@ function checkLargePaste() {
 }
 checkLargePaste();
 
+// Feed the native file-drop event through the bundled click, validation and local submit paths.
+async function checkDocumentSubmit() {
+    const src = readFileSync(new URL('../../workbench-submit.js', assets), 'utf8');
+    const window = {}, handlers = {}, refs = [], sent = [], waiting = [];
+    let index, time = 0, drop;
+    const noop = () => {};
+    const document = {
+        addEventListener(type, fn) { handlers[type] = fn; },
+        removeEventListener(type) { delete handlers[type]; }
+    };
+    const Z = {
+        useRef(value) { return refs[index++] ??= { current: value }; },
+        useLayoutEffect(fn, deps) { if (!deps || !handlers.keydown) fn(); }
+    };
+    const file = { label: 'Test.pdf', path: 'D:/Fixture/Test.pdf', fsPath: 'D:/Fixture/Test.pdf' };
+    const X = { view: { state: { doc: {} } }, getText: () => '', getPersistedText: () => '' };
+    const state = {
+        window, document, performance: { now: () => time }, Z, X,
+        Ai: 'local', Ri: false, Ei: [], ao: [], vn: false, K: 'chat', la: 'D:/Fixture', zi: 'local',
+        sa: 'read-only', Se: 'opus', t: null, h: false, Rn: true, Ta: false, wi: [], xi: [], Ci: [], hi: [],
+        gi: [], _i: [], vi: [], yi: null, Co: null, fn: true, Do: noop, et: path => path,
+        jt: (_, callback) => { drop = callback; }, Ma: update => { state.Ei = update(state.Ei); },
+        ba: fn => fn, ss: noop, r: null, dc: 'submit', $o: value => waiting.push(value),
+        Bi: { maybeShow: () => false }, Mc: async () => ({ status: 'continue' }),
+        Qr: null, a_: value => value, oi: noop, si: noop, yc: noop, s: null, yn: noop, ga: noop,
+        se: { invalidateQueries: noop }, Ko: {}, vc: noop, Dc: assert.fail, Ml: noop, ha: {}, z: {},
+        bc: async prompt => ({ prompt, addedFiles: state.Ei }), A: async context => sent.push(context)
+    };
+    const section = (start, end) => {
+        const a = composer.indexOf(start), b = composer.indexOf(end, a);
+        assert.ok(a >= 0 && b > a, start);
+        return composer.slice(a, b);
+    };
+    runInNewContext(src + section('function fl(e){e.length!==0&&Ma', 'let pl=') +
+        section('jt(`add-context-file`', 'let ps=Vc'), state);
+    drop({ image: false, file });
+    assert.equal(state.Ei[0], file);
+    const render = runInNewContext('(oc)=>{' + section('let Nc=async(', ',Rc=ye??K') +
+        ';return ' + section('handleSubmit:e=>Lc(', ',voiceControls:Gc').slice('handleSubmit:'.length) + '}', state);
+    const update = reason => { index = 0; return render(reason); };
+    const flush = () => new Promise(resolve => setImmediate(resolve));
+    const loading = 'loading-local-config';
+    const click = update(loading);
+    click();
+    click();
+    update(loading);
+    assert.equal(sent.length, 0);
+    assert.equal(waiting[0], loading);
+    update(null);
+    update(null);
+    await flush();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].prompt, '');
+    assert.equal(sent[0].addedFiles[0], file);
+    for (const cancel of [
+        () => { state.Ei = []; }, () => { X.view.state.doc = {}; }, () => { state.K = 'other'; },
+        () => { state.sa = 'full-access'; }, () => { time += 5100; },
+        () => handlers.keydown({ key: 'Escape' }), () => handlers.visibilitychange(),
+        () => update('missing-workspace')
+    ]) {
+        state.Ei = [file];
+        update(loading)();
+        cancel();
+        update(null);
+        await flush();
+        assert.equal(sent.length, 1, String(cancel));
+    }
+    const ready = update(null);
+    await Promise.all([ready(), ready()]);
+    assert.equal(sent.length, 2);
+    assert.ok(composer.includes('window.workbenchSubmit.keepEditorFocus'));
+    let prevented = false;
+    const currentTarget = { closest: () => ({ querySelector: () => ({}) }) };
+    window.workbenchSubmit.keepEditorFocus({ button: 0, currentTarget, preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.ok(composer.includes('role:`status`,style:{position:`absolute`'));
+    console.log('Dropped document sent once after configuration refresh, stale submissions cancelled');
+}
+await checkDocumentSubmit();
+
 function checkSpelling() {
     const script = readFileSync(new URL('../../workbench-spelling.js', assets), 'utf8');
     const editor = { spellcheck: false, lang: '', isConnected: true, contains: node => node === text };

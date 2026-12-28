@@ -230,6 +230,7 @@ internal static class WebViewShell
             + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "workbench-commands.js")) + "</script>\n"
             + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "workbench-spelling.js")) + "</script>\n"
             + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "workbench-paste.js")) + "</script>\n"
+            + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "workbench-submit.js")) + "</script>\n"
             + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "claude-quota.js")) + "</script>\n"
             + "<script>" + File.ReadAllText(Path.Combine(resourceRoot, "claude-settings.js")) + "</script>\n"
             + "<script>" + diagnostics + "</script>\n"
