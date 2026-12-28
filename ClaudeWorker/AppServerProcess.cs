@@ -11,7 +11,7 @@ internal static class AppServerProcess
         using var shutdown = new CancellationTokenSource();
         var account = new ClaudeAccount();
         var models = new ClaudeModels(account);
-        var engine = new ClaudeEngine(Post, models);
+        var engine = new ClaudeEngine(Post);
         try
         {
             Post(new JObject { ["jsonrpc"] = "2.0", ["method"] = "runtime/ready",

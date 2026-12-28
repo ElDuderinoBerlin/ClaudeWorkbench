@@ -8,45 +8,18 @@ internal sealed class ClaudeModels
 {
     private readonly ClaudeAccount _account;
     private string? _executable;
-    private readonly object _creditsLock = new();
-    private string? _creditExecutable;
-    private DateTimeOffset _creditsCheckedAt;
     private DateTimeOffset _checkedAt;
     private JArray? _offered;
 
     internal ClaudeModels(ClaudeAccount account) => _account = account;
 
-    internal void Invalidate()
-    {
-        _executable = null;
-        lock (_creditsLock) _creditExecutable = null;
-    }
+    internal void Invalidate() => _executable = null;
 
-    internal bool ObserveCredits(string executable, string status)
-    {
-        var available = status is "allowed" or "allowed_warning";
-        lock (_creditsLock)
-        {
-            var changed = HasCredits(executable) != available;
-            _creditExecutable = available ? executable : null;
-            _creditsCheckedAt = DateTimeOffset.UtcNow;
-            return changed;
-        }
-    }
-
-    private bool HasCredits(string executable)
-        => executable == _creditExecutable && DateTimeOffset.UtcNow - _creditsCheckedAt < TimeSpan.FromMinutes(5);
-
-    internal static bool EligibleForFable(JObject status, bool creditsAvailable)
-    {
-        if ((bool?)status["loggedIn"] != true || status["account"] is not JObject account) return false;
-        if ((string?)account["type"] == "apiKey") return true;
-        var plan = ((string?)account["subscriptionType"])?.ToLowerInvariant();
-        var tier = ((string?)account["planTier"])?.ToLowerInvariant();
-        return plan is "max" or "ultra" or "enterprise_usage_based"
-            || (plan is "team" or "enterprise" && tier is "premium" or "team_premium" or "enterprise_premium")
-            || (creditsAvailable && plan is "pro" or "team" or "enterprise");
-    }
+    // Overage status describes extra usage, not which models the signed-in CLI offers.
+    internal static bool OffersFable(JObject status, JArray? offered)
+        => (bool?)status["loggedIn"] == true && status["account"] is JObject
+            && offered?.OfType<JObject>().Any(model => (string?)model["value"] == "fable"
+                && (bool?)model["hidden"] != true && (bool?)model["available"] != false) == true;
 
     internal async Task<JObject> ListAsync(JObject settings)
     {
@@ -65,10 +38,7 @@ internal sealed class ClaudeModels
                 _executable = executable;
                 _checkedAt = DateTimeOffset.UtcNow;
             }
-            if (_offered?.OfType<JObject>().Any(model => (string?)model["value"] == "fable") != true) return false;
-            var status = await _account.ReadAsync(settings, false);
-            lock (_creditsLock)
-                return EligibleForFable(status, HasCredits(executable));
+            return OffersFable(await _account.ReadAsync(settings, false), _offered);
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or JsonException
             or InvalidOperationException or System.ComponentModel.Win32Exception)

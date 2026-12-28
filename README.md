@@ -116,7 +116,7 @@ While signed in, Claude Workbench checks the five-hour and weekly limits in the 
 
 | Setting | Behavior |
 | --- | --- |
-| Default model | Choose Sonnet, Opus, or Haiku. Fable appears when Claude Code offers it and your plan or confirmed usage credits allow access. You can also choose a model in the chat input area. |
+| Default model | Choose Sonnet, Opus, or Haiku. Fable appears when the signed-in Claude Code CLI lists it as available. You do not need to send a message first. You can also choose a model in the chat input area. |
 | Reasoning effort | The CLI reports which levels each model supports. Available levels can include Low, Medium, High, Very high, and Maximum. |
 | Send message | Choose Enter, Ctrl+Enter for multiple lines, or Always Ctrl+Enter. |
 | Follow-ups | **Queue** sends the next message after the current request finishes. **Stop and send** stops the running process, then starts the next request. |

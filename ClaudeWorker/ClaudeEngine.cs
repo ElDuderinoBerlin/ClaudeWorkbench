@@ -6,7 +6,6 @@ namespace ClaudeWorker;
 internal sealed class ClaudeEngine
 {
     private readonly Action<JObject> _post;
-    private readonly ClaudeModels _models;
     private readonly JObject _state;
     private string? _workspace;
     private readonly object _sync = new();
@@ -15,10 +14,9 @@ internal sealed class ClaudeEngine
     private readonly JObject _threads;
     private readonly Dictionary<string, CancellationTokenSource> _active = new();
 
-    public ClaudeEngine(Action<JObject> post, ClaudeModels models, string? directory = null)
+    public ClaudeEngine(Action<JObject> post, string? directory = null)
     {
         _post = post;
-        _models = models;
         _state = new JObject();
         directory ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix");
         Directory.CreateDirectory(directory);
@@ -232,14 +230,9 @@ internal sealed class ClaudeEngine
         return new JObject { ["turn"] = turn.DeepClone() };
     }
 
-    private void ObserveQuota(JObject settings, JObject quota)
+    private void ObserveQuota(JObject quota)
     {
-        if ((string?)quota["overageStatus"] is { } status)
-        {
-            quota.Remove("overageStatus");
-            if (_models.ObserveCredits(ClaudeClient.ResolveExecutable(settings), status))
-                Notify("runtime/models-changed", new JObject());
-        }
+        quota.Remove("overageStatus");
         if (quota.HasValues) Notify("runtime/quota", quota);
     }
 
@@ -267,7 +260,7 @@ internal sealed class ClaudeEngine
         try
         {
             var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings,
-                onQuota: quota => ObserveQuota(settings, quota), attachments: args["attachmentData"] as JArray, fullAccess: fullAccess,
+                onQuota: ObserveQuota, attachments: args["attachmentData"] as JArray, fullAccess: fullAccess,
                 onSession: activeSession =>
                 {
                     lock (_sync) thread["sessionId"] = activeSession.ToString("D");

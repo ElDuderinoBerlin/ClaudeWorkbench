@@ -26,32 +26,33 @@ foreach (var json in new[] {
         throw new Exception("Expired or missing login was accepted");
 }
 var catalog = Type.GetType("ClaudeWorker.ClaudeModels, ClaudeWorker", throwOnError: true)!;
-var eligible = catalog.GetMethod("EligibleForFable", BindingFlags.Static | BindingFlags.NonPublic)!;
-foreach (var (plan, tier, credits, expected) in new[]
+var offersFable = catalog.GetMethod("OffersFable", BindingFlags.Static | BindingFlags.NonPublic)!;
+bool Offers(JObject status, JArray? models) => (bool)offersFable.Invoke(null, [status, models])!;
+var fable = JObject.Parse("""
+{"value":"fable","resolvedModel":"claude-fable-5-2","displayName":"Fable 5.2","supportsEffort":true,
+ "supportedEffortLevels":["low","medium","high","xhigh","max"]}
+""");
+var available = new JArray(fable);
+var max = Read("""{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max"}""");
+foreach (var status in new[] { signedIn, max, apiKey })
 {
-    ("free", "free", true, false), ("pro", "pro", false, false), ("pro", "pro", true, true),
-    ("max", "max", false, true), ("ultra", "ultra", false, true), ("team", "standard", false, false),
-    ("team", "premium", false, true), ("enterprise", "standard", true, true),
-    ("enterprise", "premium", false, true), ("unknown", "", false, false)
-})
-{
-    var status = Read(new JObject
-    {
-        ["loggedIn"] = true, ["authMethod"] = "claude.ai", ["subscriptionType"] = plan, ["planTier"] = tier
-    }.ToString());
-    if ((bool)eligible.Invoke(null, [status, credits])! != expected) throw new Exception($"Incorrect Fable access for {plan}/{tier}");
+    if (!Offers(status, available) || Offers(status, null) || Offers(status, new JArray())
+        || Offers(status, JArray.Parse("""[{"value":"sonnet"}]"""))
+        || Offers(status, JArray.Parse("""[{"value":"fable","hidden":true}]"""))
+        || Offers(status, JArray.Parse("""[{"value":"fable","available":false}]""")))
+        throw new Exception("Fable must follow the CLI catalog without requiring a previous turn or usage credits");
 }
-if (!(bool)eligible.Invoke(null, [apiKey, false])! || (bool)eligible.Invoke(null, [Read("""{"loggedIn":false}"""), true])!)
-    throw new Exception("Incorrect Fable access for API or signed-out account");
+if (Offers(Read("""{"loggedIn":false}"""), available))
+    throw new Exception("Signed-out Fable access");
 
 var buildList = catalog.GetMethod("BuildList", BindingFlags.Static | BindingFlags.NonPublic)!;
 foreach (var offered in new[] { false, true })
 {
     var models = new JArray(new JObject { ["value"] = "sonnet" });
-    if (offered) models.Add(new JObject { ["value"] = "fable" });
+    if (offered) models.Add(fable.DeepClone());
     models[0]!["supportedEffortLevels"] = new JArray("low", "medium", "high", "xhigh", "max", "invalid");
     models.Add(new JObject { ["value"] = "haiku", ["supportedEffortLevels"] = new JArray("low", "medium") });
-    var list = (JObject)buildList.Invoke(null, ["fable", offered, "max", models])!;
+    var list = (JObject)buildList.Invoke(null, ["fable", Offers(signedIn, models), "max", models])!;
     var choices = list["data"]!.Children<JObject>().ToList();
     if (choices.Any(item => (string?)item["model"] == "fable") != offered
         || (string?)choices.Single(item => (bool)item["isDefault"]!)["model"] != (offered ? "fable" : "sonnet"))
@@ -62,6 +63,8 @@ foreach (var offered in new[] { false, true })
             || !modalities.Values<string>().Contains("text"))
             throw new Exception($"Missing text or image support for {choice["model"]}");
     }
+    if (offered && (string?)choices.Single(item => (string?)item["model"] == "fable")["defaultReasoningEffort"] != "max")
+        throw new Exception("Fable lost its supported effort levels");
     var sonnet = choices.Single(item => (string?)item["model"] == "sonnet");
     var haiku = choices.Single(item => (string?)item["model"] == "haiku");
     if (sonnet["supportedReasoningEfforts"]!.Count() != 5 || (string?)sonnet["defaultReasoningEffort"] != "max"
@@ -89,7 +92,7 @@ foreach (var (key, value, expected) in new[] {
         throw new Exception($"Incorrect locale for {key}");
 }
 var session = Guid.NewGuid();
-foreach (var (model, effort) in new[] { ("sonnet", "medium"), ("opus", "xhigh"), ("haiku", "max") })
+foreach (var (model, effort) in new[] { ("sonnet", "medium"), ("opus", "xhigh"), ("haiku", "max"), ("fable", "xhigh") })
 {
     var cli = (string)arguments.Invoke(null, [model, false, session, new JObject { ["claude-effort"] = effort }, false, false])!;
     if (!cli.Contains($"--model {model}") || !cli.Contains($"--effort {effort}") || !cli.Contains($"--resume {session:D}"))
@@ -144,10 +147,8 @@ try
     var first = Path.Combine(testDirectory.FullName, "First.sln");
     var second = Path.Combine(testDirectory.FullName, "Second.slnx");
     var other = Path.Combine(testDirectory.FullName, "Other");
-    var modelService = Activator.CreateInstance(catalog, BindingFlags.Instance | BindingFlags.NonPublic, null,
-        [Activator.CreateInstance(account, true)], null)!;
     var notifications = new List<JObject>();
-    object Open() => Activator.CreateInstance(engineType, (Action<JObject>)notifications.Add, modelService, testDirectory.FullName)!;
+    object Open() => Activator.CreateInstance(engineType, (Action<JObject>)notifications.Add, testDirectory.FullName)!;
     var engine = Open();
     var requestThread = engineType.GetMethod("Request")!;
     JToken Send(string method, string workspace, JObject? input = null)

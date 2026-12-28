@@ -554,11 +554,6 @@ internal sealed class WebViewBridge : IDisposable
             return;
         }
         RuntimeDiagnostics.Write(method, _state);
-        if (method == "runtime/models-changed")
-        {
-            RefreshModels();
-            return;
-        }
         if (method == "runtime/quota" && message["params"] is JObject limits)
         {
             UpdateQuotaAsync(limits).FileAndForget("ClaudeVsix/Quota");
