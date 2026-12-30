@@ -31,6 +31,9 @@ internal static class AppServerProcess
                 ["params"] = new JObject { ["executable"] = ClaudeClient.FindExecutable() } });
         }
         catch (FileNotFoundException) { }
+        // Account and model lookups start the CLI and can take seconds. They run beside the
+        // chat requests, which keep their order. An interrupt never waits for either.
+        var chat = Task.CompletedTask;
         try
         {
             while (!shutdown.IsCancellationRequested && await input.ReadLineAsync() is { } line)
@@ -50,23 +53,39 @@ internal static class AppServerProcess
                         _ = PostUsageAsync(response, settings, shutdown.Token, Post);
                         continue;
                     }
-                    var refresh = (bool?)args["refresh"] == true;
-                    if (method == "account/read" && refresh) models.Invalidate();
-                    if (method is "config/read" or "thread/start" or "thread/resume" or "thread/read" or "turn/start"
-                        && (string?)settings["claude-model"] == "fable" && !await models.IsFableAvailableAsync(settings))
-                        settings["claude-model"] = "sonnet";
-                    response["result"] = method switch
+                    JToken Handle() => engine.Request(method, args, (string?)request["cwd"] ?? "", settings, (string?)request["workspace"]);
+                    switch (method)
                     {
-                        "account/read" => await account.ReadAsync(settings, refresh),
-                        "model/list" => await models.ListAsync(settings),
-                        _ => engine.Request(method, args, (string?)request["cwd"] ?? "", settings, (string?)request["workspace"])
-                    };
+                        case "account/read":
+                            var refresh = (bool?)args["refresh"] == true;
+                            if (refresh) models.Invalidate();
+                            _ = ReplyAsync(response, async () => await account.ReadAsync(settings, refresh), Post);
+                            break;
+                        case "model/list":
+                            _ = ReplyAsync(response, async () => await models.ListAsync(settings), Post);
+                            break;
+                        case "turn/interrupt":
+                            response["result"] = Handle();
+                            Post(response);
+                            break;
+                        default:
+                            var earlier = chat;
+                            chat = ReplyAsync(response, async () =>
+                            {
+                                await earlier;
+                                if (method is "config/read" or "thread/start" or "thread/resume" or "thread/read" or "turn/start"
+                                    && (string?)settings["claude-model"] == "fable" && !await models.IsFableAvailableAsync(settings))
+                                    settings["claude-model"] = "sonnet";
+                                return Handle();
+                            }, Post);
+                            break;
+                    }
                 }
                 catch (Exception ex)
                 {
                     response["error"] = new JObject { ["code"] = -32000, ["message"] = ex.Message };
+                    Post(response);
                 }
-                Post(response);
             }
             return 0;
         }
@@ -75,6 +94,14 @@ internal static class AppServerProcess
             shutdown.Cancel();
             await engine.ShutdownAsync();
         }
+    }
+
+    // Never faults, so a failed request cannot hold up the next one.
+    private static async Task ReplyAsync(JObject response, Func<Task<JToken>> handle, Action<JObject> post)
+    {
+        try { response["result"] = await handle(); }
+        catch (Exception ex) { response["error"] = new JObject { ["code"] = -32000, ["message"] = ex.Message }; }
+        post(response);
     }
 
     private static async Task PostUsageAsync(JObject response, JObject settings, CancellationToken cancellation, Action<JObject> post)

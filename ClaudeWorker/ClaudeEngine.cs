@@ -14,6 +14,7 @@ internal sealed class ClaudeEngine
     private readonly Dictionary<string, Task> _running = new();
     private readonly JObject _threads;
     private readonly Dictionary<string, CancellationTokenSource> _active = new();
+    private bool _closed;
 
     public ClaudeEngine(Action<JObject> post, string? directory = null)
     {
@@ -79,6 +80,7 @@ internal sealed class ClaudeEngine
     {
         lock (_sync)
         {
+            ObjectDisposedException.ThrowIf(_closed, this);
             _workspace = workspace == null ? null : ClaudeWorkspace.Normalize(workspace);
             _state.RemoveAll();
             _state.Merge(settings);
@@ -345,6 +347,8 @@ internal sealed class ClaudeEngine
     {
         lock (_sync)
         {
+            // A request that still waits for the model list must not start another turn.
+            _closed = true;
             foreach (var source in _active.Values.ToArray()) source.Cancel();
             return Task.WhenAll(_running.Values);
         }

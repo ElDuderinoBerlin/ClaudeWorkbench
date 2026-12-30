@@ -119,3 +119,36 @@ test('A failing CLI reports its own message in both modes', async t => {
         assert.match(turn.error.message, /OAuth token revoked/);
     }
 });
+
+test('Stop is answered while the account and models are being read', async t => {
+    const host = new Host(t);
+    const client = await host.connect();
+    const chat = await client.newChat();
+    host.configure({ authDelay: 3000, modelDelay: 3000, turnDelay: 30000 });
+    const turn = (await client.request('turn/start', { threadId: chat, input: [{ type: 'text', text: 'long' }] })).result.turn;
+    await until(() => host.launches('chat') === 1, 'The turn did not start');
+    const lookups = [client.request('account/read', { refresh: true }), client.request('model/list'),
+        client.request('config/read', {}, { 'claude-model': 'fable' })];
+    await wait(200);
+    const begin = Date.now();
+    assert.equal((await client.request('turn/interrupt', { threadId: chat, turnId: turn.id })).result.accepted, true);
+    assert.ok(Date.now() - begin < 500, `Stop took ${Date.now() - begin} ms`);
+    for (const reply of await Promise.all(lookups)) assert.ok(reply.result, JSON.stringify(reply.error));
+});
+
+test('Concurrent lookups share one CLI process and requests keep their order', async t => {
+    const host = new Host(t);
+    host.configure({ authDelay: 500, modelDelay: 500 });
+    const client = await host.connect();
+    await Promise.all([1, 2, 3].flatMap(() => [client.request('account/read'), client.request('model/list')]));
+    assert.equal(host.launches('auth'), 1);
+    assert.equal(host.launches('isolated'), 1);
+    const chat = await client.newChat();
+    host.configure({ modelDelay: 500, authDelay: 0 });
+    await client.request('account/read', { refresh: true });
+    const order = [];
+    await Promise.all([
+        client.request('thread/read', { threadId: chat }, { 'claude-model': 'fable' }).then(() => order.push('first')),
+        client.request('thread/name/set', { threadId: chat, name: 'Name' }).then(() => order.push('second'))]);
+    assert.deepEqual(order, ['first', 'second']);
+});

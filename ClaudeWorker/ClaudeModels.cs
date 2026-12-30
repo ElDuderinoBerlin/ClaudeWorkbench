@@ -10,10 +10,12 @@ internal sealed class ClaudeModels
     private string? _executable;
     private DateTimeOffset _checkedAt;
     private JArray? _offered;
+    private volatile bool _stale;
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
     internal ClaudeModels(ClaudeAccount account) => _account = account;
 
-    internal void Invalidate() => _executable = null;
+    internal void Invalidate() => _stale = true;
 
     // Overage status describes extra usage, not which models the signed-in CLI offers.
     internal static bool OffersFable(JObject status, JArray? offered)
@@ -32,12 +34,18 @@ internal sealed class ClaudeModels
         try
         {
             var executable = ClaudeClient.ResolveExecutable(settings);
-            if (executable != _executable || DateTimeOffset.UtcNow - _checkedAt > TimeSpan.FromMinutes(5))
+            await _gate.WaitAsync();
+            try
             {
-                _offered = await ReadModelsAsync(executable);
-                _executable = executable;
-                _checkedAt = DateTimeOffset.UtcNow;
+                if (_stale || executable != _executable || DateTimeOffset.UtcNow - _checkedAt > TimeSpan.FromMinutes(5))
+                {
+                    _stale = false;
+                    _offered = await ReadModelsAsync(executable);
+                    _executable = executable;
+                    _checkedAt = DateTimeOffset.UtcNow;
+                }
             }
+            finally { _gate.Release(); }
             return OffersFable(await _account.ReadAsync(settings, false), _offered);
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or JsonException

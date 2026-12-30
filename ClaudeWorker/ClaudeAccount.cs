@@ -9,14 +9,25 @@ internal sealed class ClaudeAccount
     private string? _executable;
     private DateTimeOffset _checkedAt;
     private JObject? _status;
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
     internal async Task<JObject> ReadAsync(JObject settings, bool refresh)
     {
         var executable = ClaudeClient.ResolveExecutable(settings);
-        if (!refresh && _status != null && executable == _executable
-            && DateTimeOffset.UtcNow - _checkedAt < TimeSpan.FromSeconds(10))
-            return _status;
+        var requested = DateTimeOffset.UtcNow;
+        await _gate.WaitAsync();
+        try
+        {
+            // Requests that waited for the same lookup share its result.
+            var fresh = refresh ? _checkedAt >= requested : DateTimeOffset.UtcNow - _checkedAt < TimeSpan.FromSeconds(10);
+            if (fresh && _status != null && executable == _executable) return (JObject)_status.DeepClone();
+            return (JObject)(await LookUpAsync(executable)).DeepClone();
+        }
+        finally { _gate.Release(); }
+    }
 
+    private async Task<JObject> LookUpAsync(string executable)
+    {
         using var process = Process.Start(new ProcessStartInfo(executable, "auth status --json")
         {
             UseShellExecute = false, CreateNoWindow = true,
