@@ -277,3 +277,43 @@ test('Archiving a chat ends its running turn', async t => {
     await until(() => client.notes.some(note => note.method === 'turn/completed'), 'The archived chat kept running');
     assert.deepEqual((await (await host.connect()).request('history/list')).result, []);
 });
+
+test('A chat survives the end of the worker during its first turn', async t => {
+    const host = new Host(t);
+    host.configure({ turnDelay: 30000 });
+    let client = await host.connect();
+    const chat = await client.newChat();
+    await client.request('turn/start', { threadId: chat, input: [{ type: 'text', text: 'one' }] });
+    const file = join(host.data, 'threads', chat + '.json');
+    await until(() => existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).sessionId, 'The running turn was not stored');
+    const session = JSON.parse(readFileSync(file, 'utf8')).sessionId;
+
+    // Another window does not show a turn whose end it would never hear about.
+    const second = await host.connect();
+    assert.deepEqual((await second.read(chat)).turns, []);
+
+    host.kill();
+    await wait(300);
+    host.configure({});
+    host.start();
+    client = await host.connect();
+    const saved = await client.read(chat);
+    assert.deepEqual([saved.turns[0].status, texts(saved)[0], saved.turns[0].owner], ['interrupted', 'one', undefined]);
+    assert.equal((await client.send(chat, 'two')).status, 'completed');
+    assert.deepEqual(texts(await client.read(chat)), ['one', 'two']);
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).sessionId, session);
+});
+
+test('A turn of another window appears after it has finished', async t => {
+    const host = new Host(t);
+    host.configure({ turnDelay: 1000 });
+    const first = await host.connect();
+    const second = await host.connect();
+    const chat = await first.newChat();
+    const running = first.send(chat, 'one');
+    await until(async () => (await second.request('history/list')).result.length === 1, 'The chat did not appear');
+    assert.deepEqual((await second.read(chat)).turns, []);
+    await running;
+    await until(async () => (await second.read(chat)).turns.length === 1, 'The finished turn did not appear');
+    assert.equal((await second.read(chat)).turns[0].status, 'completed');
+});

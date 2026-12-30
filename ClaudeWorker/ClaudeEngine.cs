@@ -17,6 +17,7 @@ internal sealed class ClaudeEngine
     private readonly JObject _threads;
     private readonly Dictionary<string, CancellationTokenSource> _active = new();
     private bool _closed;
+    private readonly string _owner = TurnOwner.Register();
 
     public ClaudeEngine(Action<JObject> post, string? directory = null)
     {
@@ -126,7 +127,7 @@ internal sealed class ClaudeEngine
             case "thread/resume":
                 var saved = Thread(id);
                 var read = Options((string)saved["cwd"]!);
-                read["thread"] = _images.Present(saved);
+                read["thread"] = Present(saved);
                 return read;
             case "thread/settings/update":
                 var cwd = (string)Thread(id)["cwd"]!;
@@ -157,7 +158,7 @@ internal sealed class ClaudeEngine
             case "thread/unarchive":
                 _history.Update(Thread(id), stored => stored["archived"] = false);
                 Notify("thread/unarchived", new JObject { ["threadId"] = id });
-                return new JObject { ["thread"] = _images.Present(Thread(id)) };
+                return new JObject { ["thread"] = Present(Thread(id)) };
             case "thread/compact/start":
                 var current = Thread(id);
                 if (!Guid.TryParse((string?)current["sessionId"], out _))
@@ -211,6 +212,20 @@ internal sealed class ClaudeEngine
         }
     }
 
+    private JObject Present(JObject token)
+    {
+        var copy = _images.Present(token);
+        copy.Remove("owner");
+        foreach (var turn in (copy["turns"] as JArray ?? new JArray()).OfType<JObject>().ToArray())
+        {
+            // This connection never hears how a turn of another window ends. Show it once it is complete.
+            if ((string?)turn["status"] == "inProgress" && !_runningTurns.Contains((string?)turn["id"] ?? "") && turn["owner"] != null)
+                turn.Remove();
+            else turn.Remove("owner");
+        }
+        return copy;
+    }
+
     private static JObject Summary(JObject thread)
     {
         var copy = new JObject(thread.Properties().Where(property => property.Name != "turns"));
@@ -260,7 +275,7 @@ internal sealed class ClaudeEngine
             var previous = string.Join("\n", original.Select(item => (string?)item["text"]).Where(text => !string.IsNullOrWhiteSpace(text)));
             if (previous.Length > 0) prompt = previous + "\n\n" + prompt;
         }
-        var turn = new JObject { ["id"] = Id(), ["status"] = "inProgress", ["items"] = new JArray(), ["error"] = null, ["startedAt"] = Now() };
+        var turn = new JObject { ["id"] = Id(), ["status"] = "inProgress", ["items"] = new JArray(), ["error"] = null, ["startedAt"] = Now(), ["owner"] = _owner };
         var user = new JObject { ["id"] = Id(), ["type"] = "userMessage", ["content"] = input.DeepClone() };
         if (args["attachments"] is JArray files) user["attachments"] = files.DeepClone();
         ((JArray)turn["items"]!).Add(user);
@@ -274,8 +289,10 @@ internal sealed class ClaudeEngine
         var cancel = new CancellationTokenSource();
         _active.Add(id, cancel);
         _runningTurns.Add((string)turn["id"]!);
+        // Keep the question even if the worker ends before the answer.
+        Save(thread, turn);
         _running[id] = RunAsync(thread, turn, prompt, args, cancel, (JObject)_state.DeepClone());
-        return new JObject { ["turn"] = _images.Present(turn) };
+        return new JObject { ["turn"] = Present(turn) };
     }
 
     private void ObserveQuota(JObject quota)
@@ -299,7 +316,7 @@ internal sealed class ClaudeEngine
         Guid? session = Guid.TryParse((string?)thread["sessionId"], out var existing) ? existing : null;
         var writable = ClaudeTurnAccess.CanEdit(args, settings);
         var fullAccess = ClaudeTurnAccess.RequestsFullAccess(args, settings) && (bool?)args["fullAccessConfirmed"] == true;
-        Notify("turn/started", new JObject { ["threadId"] = id, ["turn"] = _images.Present(turn) });
+        Notify("turn/started", new JObject { ["threadId"] = id, ["turn"] = Present(turn) });
         Notify("item/started", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
         var progress = new TextProgress(text => Notify("item/agentMessage/delta", new JObject
         {
@@ -311,7 +328,13 @@ internal sealed class ClaudeEngine
                 onQuota: ObserveQuota, attachments: args["attachmentData"] as JArray, fullAccess: fullAccess, pool: Pool, threadId: id,
                 onSession: activeSession =>
                 {
-                    lock (_sync) thread["sessionId"] = activeSession.ToString("D");
+                    lock (_sync)
+                    {
+                        var value = activeSession.ToString("D");
+                        if ((string?)thread["sessionId"] == value) return;
+                        thread["sessionId"] = value;
+                        Save(thread, turn);
+                    }
                 }));
             if (prompt == "/compact" && reply.Text.StartsWith("Error: ", StringComparison.Ordinal))
                 throw new InvalidOperationException(reply.Text);
@@ -347,10 +370,12 @@ internal sealed class ClaudeEngine
                 _active.Remove(id);
                 cancel.Dispose();
                 ((JArray)turn["items"]!).Add(assistant);
-                Notify("item/completed", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
-                Notify("turn/completed", new JObject { ["threadId"] = id, ["turn"] = _images.Present(turn) });
+                turn.Remove("owner");
+                // Store first. Another window may read the chat as soon as the turn is reported.
                 Save(thread, turn);
                 _runningTurns.Remove(turnId);
+                Notify("item/completed", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
+                Notify("turn/completed", new JObject { ["threadId"] = id, ["turn"] = Present(turn) });
             }
         }
     }
@@ -368,7 +393,7 @@ internal sealed class ClaudeEngine
                 ChatHistory.PutTurn(stored, thread, turn);
             });
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or Newtonsoft.Json.JsonException)
+        catch (Exception ex)
         {
             Warn(ClaudeLanguage.T("historySave") + " " + ex.Message);
         }
@@ -386,14 +411,17 @@ internal sealed class ClaudeEngine
         public void Report(string text) => report(text);
     }
 
-    public Task ShutdownAsync()
+    public async Task ShutdownAsync()
     {
+        Task running;
         lock (_sync)
         {
             // A request that still waits for the model list must not start another turn.
             _closed = true;
             foreach (var source in _active.Values.ToArray()) source.Cancel();
-            return Task.WhenAll(_running.Values);
+            running = Task.WhenAll(_running.Values.ToArray());
         }
+        try { await running; }
+        finally { TurnOwner.Release(_owner); }
     }
 }

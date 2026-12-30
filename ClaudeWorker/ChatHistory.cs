@@ -171,7 +171,14 @@ internal sealed class ChatHistory
     {
         // Message text that looks like a date must stay text.
         using var reader = new JsonTextReader(new StringReader(File.ReadAllText(file))) { DateParseHandling = DateParseHandling.None };
-        return JObject.Load(reader);
+        var stored = JObject.Load(reader);
+        foreach (var turn in (stored["turns"] as JArray ?? new JArray()).OfType<JObject>())
+        {
+            if ((string?)turn["status"] != "inProgress" || TurnOwner.IsAlive((string?)turn["owner"])) continue;
+            turn["status"] = "interrupted";
+            turn.Remove("owner");
+        }
+        return stored;
     }
 
     private static void Write(string file, JObject thread)
