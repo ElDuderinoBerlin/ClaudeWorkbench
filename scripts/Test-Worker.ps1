@@ -76,6 +76,16 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     $storeCtor = $storeType.GetConstructor([Reflection.BindingFlags]'Instance,NonPublic', $null, [type[]]@([string]), $null)
     [string]$settingsPath = Join-Path $directory 'settings.json'
     $store = $storeCtor.Invoke(@($settingsPath))
+    $isEnabled = $storeType.GetMethod('IsEnabled', [Reflection.BindingFlags]'Static,NonPublic')
+    $defaults = $store.GetSnapshotAsync().GetAwaiter().GetResult()
+    if ($isEnabled.Invoke($null, @($defaults, 'diagnostic-settings'))) { throw 'Diagnostics must remain opt-in' }
+    foreach ($key in 'follow-up-suggestions-settings', 'ai-follow-up-suggestions-settings') {
+        if (!$isEnabled.Invoke($null, @($defaults, $key))) { throw "$key must default to enabled" }
+        $store.SetAsync($key, [Newtonsoft.Json.Linq.JValue]::new($false)).GetAwaiter().GetResult() | Out-Null
+        $reopened = $storeCtor.Invoke(@($settingsPath)).GetSnapshotAsync().GetAwaiter().GetResult()
+        if ($isEnabled.Invoke($null, @($reopened, $key))) { throw "$key did not preserve the opt-out" }
+    }
+
     $queueType = $assembly.GetType('ClaudeVsix.Services.ClaudeQueuedFollowUpSendLocks', $true)
     $queueCtor = $queueType.GetConstructors([Reflection.BindingFlags]'Instance,NonPublic')[0]
     $lockDir = [IO.Path]::Combine($directory, 'locks')

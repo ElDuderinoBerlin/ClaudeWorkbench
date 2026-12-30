@@ -234,10 +234,10 @@ public sealed partial class ChatControl : Grid, IDisposable
     private string CreateShell(string root, JObject state)
         => WebViewShell.Build(root, _id, ClaudeLanguage.Resolve(ClaudeLanguage.Preference(state)),
             VisualStudioTheme.Capture(), initialRoute: _bridge?.CurrentRoute,
-            diagnosticLoggingEnabled: (bool?)state["diagnostic-settings"] == true,
-            tooltipsEnabled: (bool?)state["tooltip-settings"] != false,
-            followUpSuggestionsEnabled: (bool?)state["follow-up-suggestions-settings"] != false,
-            aiFollowUpSuggestionsEnabled: (bool?)state["ai-follow-up-suggestions-settings"] == true);
+            diagnosticLoggingEnabled: WebViewStateStore.IsEnabled(state, "diagnostic-settings"),
+            tooltipsEnabled: WebViewStateStore.IsEnabled(state, "tooltip-settings"),
+            followUpSuggestionsEnabled: WebViewStateStore.IsEnabled(state, "follow-up-suggestions-settings"),
+            aiFollowUpSuggestionsEnabled: WebViewStateStore.IsEnabled(state, "ai-follow-up-suggestions-settings"));
 
     private void Post(JObject message)
     {

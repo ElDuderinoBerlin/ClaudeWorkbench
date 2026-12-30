@@ -242,7 +242,7 @@ internal sealed class WebViewBridge : IDisposable
                     key = type.Substring(0, type.LastIndexOf('-'));
                     if (key is not ("diagnostic-settings" or "tooltip-settings" or "follow-up-suggestions-settings" or "ai-follow-up-suggestions-settings")) break;
                     if (type.EndsWith("-set", StringComparison.Ordinal)) await SaveAsync(key, message["enabled"]);
-                    var enabled = (bool?)_state[key] ?? (key == "tooltip-settings" || key == "follow-up-suggestions-settings");
+                    var enabled = WebViewStateStore.IsEnabled(_state, key);
                     _post(new JObject { ["type"] = key + "-state", ["enabled"] = enabled });
                 }
                 break;
@@ -382,7 +382,8 @@ internal sealed class WebViewBridge : IDisposable
 
     private async Task<JToken> SuggestAsync(string id, JObject parameters)
     {
-        if ((bool?)_state["ai-follow-up-suggestions-settings"] != true || (bool?)_state["follow-up-suggestions-settings"] == false)
+        if (!WebViewStateStore.IsEnabled(_state, "ai-follow-up-suggestions-settings") ||
+            !WebViewStateStore.IsEnabled(_state, "follow-up-suggestions-settings"))
             return new JObject { ["suggestion"] = null };
 
         using var source = new CancellationTokenSource();

@@ -138,7 +138,7 @@ Read only, Plan, and Read and edit use Claude Code’s restricted mode. Read onl
 
 Follow-up suggestions use the latest reply to name the next task, ask for a recommendation between alternatives, or investigate a reported failure. A later decision can stay open while you continue with the work at hand. When there is no useful suggestion, the composer keeps its normal placeholder. Press **Tab** in the empty composer to edit a suggestion before sending it.
 
-Optional AI-generated suggestions use the selected model and include up to two earlier exchanges for context. They are off by default and use additional model requests when enabled. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
+AI-generated suggestions are enabled by default. Each generation uses an additional request to the selected model with the latest exchange and up to two earlier exchanges for context. To keep only local suggestions, turn off **Settings → General → Visual Studio → Use AI for follow-up suggestions**. Your choice is saved across restarts. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 
 Claude Workbench stores settings and chat history locally in `%LOCALAPPDATA%\ClaudeVsix`. Claude Code manages its own session transcripts. **View → Claude Runtime Diagnostics** shows the worker version, process ID, CLI path, and last startup error.
 

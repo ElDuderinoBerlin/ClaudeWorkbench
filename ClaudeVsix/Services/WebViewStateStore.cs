@@ -33,6 +33,9 @@ internal sealed class WebViewStateStore
         _mutexName = @"Local\ClaudeVsix.Settings." + BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(_stateFile.ToUpperInvariant()))).Replace("-", "");
     }
 
+    internal static bool IsEnabled(JObject state, string key) =>
+        (bool?)state[key] ?? (key is "tooltip-settings" or "follow-up-suggestions-settings" or "ai-follow-up-suggestions-settings");
+
     public Task<JObject> GetSnapshotAsync()
     {
         Task earlierWrites;
