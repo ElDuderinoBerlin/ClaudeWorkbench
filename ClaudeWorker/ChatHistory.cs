@@ -10,13 +10,15 @@ internal sealed class ChatHistory
     private readonly string _folder;
     private readonly Func<string, bool> _isRunningHere;
     private readonly Action<string> _warn;
+    private readonly ChatImages _images;
     private readonly Dictionary<string, (DateTime Written, long Length)> _seen = new(StringComparer.OrdinalIgnoreCase);
 
     internal JObject Threads { get; } = new();
 
-    internal ChatHistory(string directory, Func<string, bool> isRunningHere, Action<string> warn)
+    internal ChatHistory(string directory, ChatImages images, Func<string, bool> isRunningHere, Action<string> warn)
     {
         _warn = warn;
+        _images = images;
         _folder = Path.Combine(directory, "threads");
         _isRunningHere = isRunningHere;
         Directory.CreateDirectory(_folder);
@@ -41,6 +43,7 @@ internal sealed class ChatHistory
         {
             if (chat.Value is not JObject thread || !Guid.TryParse(chat.Name, out _)) continue;
             thread["id"] ??= chat.Name;
+            _images.Store(thread);
             if (!File.Exists(FileFor(chat.Name))) Write(FileFor(chat.Name), thread);
         }
         File.Move(previous, previous + ".migrated", true);

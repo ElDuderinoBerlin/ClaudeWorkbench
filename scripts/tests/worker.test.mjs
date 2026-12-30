@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -226,4 +226,24 @@ test('A damaged history file costs one chat and never the extension', async t =>
     writeFileSync(join(folder, good + '.json'), '{');
     await client.send(good, 'again');
     assert.deepEqual(texts(await (await host.connect()).read(good)), ['good', 'again']);
+});
+
+test('Images are stored once outside the chat and return unchanged', async t => {
+    const host = new Host(t);
+    const url = 'data:image/png;base64,' + Buffer.alloc(1_000_000, 7).toString('base64');
+    const id = randomUUID();
+    const content = [{ type: 'text', text: 'image' }, { type: 'image', url }];
+    writeFileSync(join(host.data, 'threads.json'), JSON.stringify({ [id]: { id, cwd: host.workspace, workspace: host.workspace,
+        turns: [{ id: 'a', status: 'completed', items: [{ type: 'userMessage', content }] }] } }));
+    const client = await host.connect();
+    const turn = await client.send(id, '', content, { attachmentData: [{ type: 'image', url }] });
+    assert.deepEqual(turn.items[0].content, content);
+    const file = join(host.data, 'threads', id + '.json');
+    await until(async () => (await (await host.connect()).read(id)).turns.length === 2, 'The turn was not stored');
+    assert.ok(statSync(file).size < 5000);
+    const images = join(host.data, 'images');
+    assert.equal(readdirSync(images).length, 1);
+    for (const saved of (await (await host.connect()).read(id)).turns) assert.deepEqual(saved.items[0].content, content);
+    rmSync(images, { recursive: true });
+    assert.match((await client.read(id)).turns[0].items[0].content[1].text, /no longer available/);
 });

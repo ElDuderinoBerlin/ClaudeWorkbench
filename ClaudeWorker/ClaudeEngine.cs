@@ -11,6 +11,7 @@ internal sealed class ClaudeEngine
     private string? _workspace;
     private readonly object _sync = new();
     private readonly ChatHistory _history;
+    private readonly ChatImages _images;
     private readonly HashSet<string> _runningTurns = new();
     private readonly Dictionary<string, Task> _running = new();
     private readonly JObject _threads;
@@ -23,7 +24,8 @@ internal sealed class ClaudeEngine
         _state = new JObject();
         // The worker tests must never touch the chats of the current user.
         directory ??= Environment.GetEnvironmentVariable("WORKBENCH_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix");
-        _history = new ChatHistory(directory, _runningTurns.Contains, Warn);
+        _images = new ChatImages(directory);
+        _history = new ChatHistory(directory, _images, _runningTurns.Contains, Warn);
         _threads = _history.Threads;
     }
 
@@ -124,7 +126,7 @@ internal sealed class ClaudeEngine
             case "thread/resume":
                 var saved = Thread(id);
                 var read = Options((string)saved["cwd"]!);
-                read["thread"] = saved.DeepClone();
+                read["thread"] = _images.Present(saved);
                 return read;
             case "thread/settings/update":
                 var cwd = (string)Thread(id)["cwd"]!;
@@ -226,6 +228,7 @@ internal sealed class ClaudeEngine
         var user = new JObject { ["id"] = Id(), ["type"] = "userMessage", ["content"] = input.DeepClone() };
         if (args["attachments"] is JArray files) user["attachments"] = files.DeepClone();
         ((JArray)turn["items"]!).Add(user);
+        _images.Store(turn);
         ((JArray)thread["turns"]!).Add(turn);
         if ((string?)thread["preview"] == "")
             thread["preview"] = prompt.Length == 0
@@ -236,7 +239,7 @@ internal sealed class ClaudeEngine
         _active.Add(id, cancel);
         _runningTurns.Add((string)turn["id"]!);
         _running[id] = RunAsync(thread, turn, prompt, args, cancel, (JObject)_state.DeepClone());
-        return new JObject { ["turn"] = turn.DeepClone() };
+        return new JObject { ["turn"] = _images.Present(turn) };
     }
 
     private void ObserveQuota(JObject quota)
@@ -260,7 +263,7 @@ internal sealed class ClaudeEngine
         Guid? session = Guid.TryParse((string?)thread["sessionId"], out var existing) ? existing : null;
         var writable = ClaudeTurnAccess.CanEdit(args, settings);
         var fullAccess = ClaudeTurnAccess.RequestsFullAccess(args, settings) && (bool?)args["fullAccessConfirmed"] == true;
-        Notify("turn/started", new JObject { ["threadId"] = id, ["turn"] = turn });
+        Notify("turn/started", new JObject { ["threadId"] = id, ["turn"] = _images.Present(turn) });
         Notify("item/started", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
         var progress = new TextProgress(text => Notify("item/agentMessage/delta", new JObject
         {
@@ -309,7 +312,7 @@ internal sealed class ClaudeEngine
                 cancel.Dispose();
                 ((JArray)turn["items"]!).Add(assistant);
                 Notify("item/completed", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
-                Notify("turn/completed", new JObject { ["threadId"] = id, ["turn"] = turn });
+                Notify("turn/completed", new JObject { ["threadId"] = id, ["turn"] = _images.Present(turn) });
                 Save(thread, turn);
                 _runningTurns.Remove(turnId);
             }
