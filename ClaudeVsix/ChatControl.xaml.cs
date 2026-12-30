@@ -58,6 +58,9 @@ public sealed partial class ChatControl : Grid, IDisposable
 
     private void OnSourceChanged(object sender, SourceChangedEventArgs e) => ScheduleAttachment();
 
+    private static string ShellDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix", "WebView2", "shell");
+
     private void ScheduleAttachment()
     {
         if (!_disposed) AttachAsync(++_attachment).FileAndForget("ClaudeVsix/WebView");
@@ -80,11 +83,13 @@ public sealed partial class ChatControl : Grid, IDisposable
             DisposeDropTargets();
             var previous = _browser;
             _browser = new WebView2 { AllowExternalDrop = false };
+            var oldId = _id;
             _id = Guid.NewGuid().ToString("N");
             _initializing = false;
             _nativeHandle = IntPtr.Zero;
             Children.Remove(previous);
             previous.Dispose();
+            ShellFiles.Delete(ShellDirectory, oldId + ".html", TimeSpan.Zero);
             Children.Insert(0, _browser);
         }
 
@@ -99,8 +104,8 @@ public sealed partial class ChatControl : Grid, IDisposable
         try
         {
             var root = Path.Combine(Path.GetDirectoryName(typeof(ChatControl).Assembly.Location)!, "UI", "Webview");
-            var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix", "WebView2");
-            var shell = Path.Combine(data, "shell");
+            var shell = ShellDirectory;
+            var data = Path.GetDirectoryName(shell)!;
             Directory.CreateDirectory(shell);
             var state = _state ?? await _store.GetSnapshotAsync();
             if (_disposed || browser != _browser) return;
@@ -126,6 +131,7 @@ public sealed partial class ChatControl : Grid, IDisposable
             var html = CreateShell(root, state);
             var file = _id + ".html";
             File.WriteAllText(Path.Combine(shell, file), html);
+            Task.Run(() => ShellFiles.Delete(shell, "*.html", ShellFiles.Abandoned)).FileAndForget("ClaudeVsix/ShellCleanup");
             var environment = _environment ?? await CoreWebView2Environment.CreateAsync(userDataFolder: data);
             if (_disposed || browser != _browser) return;
             _environment = environment;
@@ -292,8 +298,7 @@ public sealed partial class ChatControl : Grid, IDisposable
 
     private void ReloadShell(CoreWebView2 core)
     {
-        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "ClaudeVsix", "WebView2", "shell", _id + ".html");
+        var path = Path.Combine(ShellDirectory, _id + ".html");
         var root = Path.Combine(Path.GetDirectoryName(typeof(ChatControl).Assembly.Location)!, "UI", "Webview");
         File.WriteAllText(path, CreateShell(root, _state!));
         // A reload can reuse the previous HTML, including its initial route.
@@ -315,5 +320,6 @@ public sealed partial class ChatControl : Grid, IDisposable
         DisposeDropTargets();
         _bridge?.Dispose();
         _browser.Dispose();
+        ShellFiles.Delete(ShellDirectory, _id + ".html", TimeSpan.Zero);
     }
 }

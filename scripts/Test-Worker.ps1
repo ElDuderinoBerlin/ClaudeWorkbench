@@ -80,6 +80,14 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
             throw "$name does not separate shared workers"
         }
     }
+    $shells = [IO.Directory]::CreateDirectory([IO.Path]::Combine($directory, 'shells')).FullName
+    foreach ($name in 'old.html', 'open.html', 'own.html') { [IO.File]::WriteAllText((Join-Path $shells $name), $name) }
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $shells 'old.html'), [DateTime]::UtcNow.AddDays(-8))
+    $deleteShells = $assembly.GetType('ClaudeVsix.Services.ShellFiles', $true).GetMethod('Delete', [Reflection.BindingFlags]'Static,NonPublic')
+    $deleteShells.Invoke($null, @($shells, '*.html', [TimeSpan]::FromDays(7)))
+    $deleteShells.Invoke($null, @($shells, 'own.html', [TimeSpan]::Zero))
+    if ((Get-ChildItem -LiteralPath $shells).Name -ne 'open.html') { throw 'Shell pages of closed windows remained, or an open page was deleted' }
+    [IO.Directory]::Delete($shells, $true)
     # Reopen an isolated settings store after a selection from the active chat.
     $storeType = $assembly.GetType('ClaudeVsix.Services.WebViewStateStore', $true)
     $storeCtor = $storeType.GetConstructor([Reflection.BindingFlags]'Instance,NonPublic', $null, [type[]]@([string]), $null)
