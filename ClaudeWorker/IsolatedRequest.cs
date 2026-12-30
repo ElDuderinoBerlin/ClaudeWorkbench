@@ -8,7 +8,12 @@ internal static class IsolatedRequest
     internal static async Task<int> RunAsync(bool inlineEdit)
     {
         Console.InputEncoding = new System.Text.UTF8Encoding(false);
-        var line = await Console.In.ReadLineAsync();
+        return await ServeAsync(inlineEdit, Console.In, Console.Out);
+    }
+
+    internal static async Task<int> ServeAsync(bool inlineEdit, TextReader input, TextWriter output)
+    {
+        var line = await input.ReadLineAsync();
         if (line == null) return 0;
         var request = JObject.Parse(line);
         var settings = request["settings"] as JObject ?? new JObject();
@@ -27,21 +32,21 @@ internal static class IsolatedRequest
         ClaudeLanguage.Selected = (string?)settings["language"];
         var model = (string?)context["model"] ?? (string?)settings["claude-model"] ?? "sonnet";
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(inlineEdit ? 120 : 25));
-        var task = ClaudeClient.SendAsync(Environment.CurrentDirectory, prompt, model, false, null,
+        var task = ClaudeClient.SendAsync((string?)request["cwd"] ?? Environment.CurrentDirectory, prompt, model, false, null,
             new Progress<string>(), cancel.Token, settings, suggestion: true, inlineEdit: inlineEdit);
-        var disconnected = Task.Run(() => Console.In.ReadLine());
+        var disconnected = Task.Run(async () => await input.ReadLineAsync(cancel.Token));
         if (await Task.WhenAny(task, disconnected) == disconnected) cancel.Cancel();
         try
         {
             var reply = await task;
             var result = inlineEdit ? reply.Replacement : reply.Text.Trim();
-            Console.WriteLine(JsonConvert.SerializeObject(inlineEdit || result?.Length <= 250 ? result : null));
+            await output.WriteLineAsync(JsonConvert.SerializeObject(inlineEdit || result?.Length <= 250 ? result : null));
             return 0;
         }
         catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or IOException)
         {
             if (inlineEdit && !cancel.IsCancellationRequested)
-                Console.WriteLine(JsonConvert.SerializeObject(new { error = ex.Message }));
+                await output.WriteLineAsync(JsonConvert.SerializeObject(new { error = ex.Message }));
             return 1;
         }
     }

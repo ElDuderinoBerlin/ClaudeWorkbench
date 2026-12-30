@@ -64,7 +64,7 @@ internal static class ClaudeClient
         string directory, string prompt, string model, bool allowEdits, Guid? session,
         IProgress<string> progress, CancellationToken cancellation, JObject settings, bool suggestion = false,
         Action<JObject>? onQuota = null, bool inlineEdit = false, JArray? attachments = null, bool fullAccess = false,
-        Action<Guid>? onSession = null)
+        Action<Guid>? onSession = null, ClaudeSessionPool? pool = null, string? threadId = null)
     {
         cancellation.ThrowIfCancellationRequested();
         var executable = ResolveExecutable(settings);
@@ -74,6 +74,13 @@ internal static class ClaudeClient
         {
             start.Environment["CLAUDE_CODE_USE_POWERSHELL_TOOL"] = "1";
             start.Environment["CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY"] = "1";
+        }
+
+        if (pool != null && threadId != null && !suggestion && !inlineEdit)
+        {
+            start.Arguments += " --input-format stream-json";
+            return await pool.SendAsync(threadId, session, start, BuildAttachmentMessage(prompt, attachments ?? new JArray()),
+                progress, onQuota, onSession, cancellation).ConfigureAwait(false);
         }
 
         if (attachments?.Count > 0)
@@ -154,7 +161,11 @@ internal static class ClaudeClient
         return message.ToString(Newtonsoft.Json.Formatting.None) + "\n";
     }
 
-    internal static async Task<ClaudeReply?> ReadEventsAsync(TextReader output, IProgress<string> progress, Action<JObject>? onQuota, Action<Guid>? onSession)
+    internal static Task<ClaudeReply?> ReadEventsAsync(TextReader output, IProgress<string> progress, Action<JObject>? onQuota, Action<Guid>? onSession)
+        => ReadResultAsync(output, progress, onQuota, onSession, false);
+
+    internal static async Task<ClaudeReply?> ReadResultAsync(TextReader output, IProgress<string> progress,
+        Action<JObject>? onQuota, Action<Guid>? onSession, bool streamingInput)
     {
         ClaudeReply? reply = null;
         while (await output.ReadLineAsync().ConfigureAwait(false) is { } line)
@@ -196,6 +207,7 @@ internal static class ClaudeClient
                         Replacement = message["structured_output"] is JObject structured && structured["replacement"]?.Type == JTokenType.String
                             ? (string?)structured["replacement"] : null
                     };
+                    if (streamingInput) return reply;
                     break;
             }
         }

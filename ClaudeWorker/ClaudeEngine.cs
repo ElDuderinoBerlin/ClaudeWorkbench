@@ -6,6 +6,7 @@ namespace ClaudeWorker;
 internal sealed class ClaudeEngine
 {
     private readonly Action<JObject> _post;
+    internal ClaudeSessionPool? Pool { get; init; }
     private readonly JObject _state;
     private string? _workspace;
     private readonly object _sync = new();
@@ -136,7 +137,7 @@ internal sealed class ClaudeEngine
                 Thread(id)["updatedAt"] = Now();
                 Thread(id)["name"] = args["name"];
                 Notify("thread/name/updated", new JObject { ["threadId"] = id, ["threadName"] = args["name"] });
-                Save();
+                Save(Thread(id));
                 return new JObject();
             case "thread/compact/start":
                 var current = Thread(id);
@@ -260,7 +261,7 @@ internal sealed class ClaudeEngine
         try
         {
             var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings,
-                onQuota: ObserveQuota, attachments: args["attachmentData"] as JArray, fullAccess: fullAccess,
+                onQuota: ObserveQuota, attachments: args["attachmentData"] as JArray, fullAccess: fullAccess, pool: Pool, threadId: id,
                 onSession: activeSession =>
                 {
                     lock (_sync) thread["sessionId"] = activeSession.ToString("D");
@@ -301,12 +302,12 @@ internal sealed class ClaudeEngine
                 ((JArray)turn["items"]!).Add(assistant);
                 Notify("item/completed", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
                 Notify("turn/completed", new JObject { ["threadId"] = id, ["turn"] = turn });
-                Save();
+                Save(thread);
             }
         }
     }
 
-    private void Save()
+    private void Save(JObject thread)
     {
         var temp = _historyPath + "." + Id() + ".tmp";
         using var mutex = new Mutex(false, @"Local\ClaudeVsix.Threads");
@@ -315,13 +316,10 @@ internal sealed class ClaudeEngine
         try
         {
             var stored = File.Exists(_historyPath) ? JObject.Parse(File.ReadAllText(_historyPath)) : new JObject();
-            // Another solution may have been opened while an earlier turn was running.
-            foreach (var thread in SavedThreads())
-            {
-                var id = (string)thread["id"]!;
-                if ((long?)stored[id]?["updatedAt"] > (long?)thread["updatedAt"]) continue;
-                stored[id] = thread;
-            }
+            // Never flush stale copies of another client's conversations.
+            var id = (string)thread["id"]!;
+            if ((long?)stored[id]?["updatedAt"] > (long?)thread["updatedAt"]) return;
+            stored[id] = thread;
             File.WriteAllText(temp, stored.ToString(Newtonsoft.Json.Formatting.None));
             File.Move(temp, _historyPath, true);
         }

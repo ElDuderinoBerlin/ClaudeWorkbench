@@ -34,7 +34,7 @@ internal sealed class WebViewStateStore
     }
 
     internal static bool IsEnabled(JObject state, string key) =>
-        (bool?)state[key] ?? (key is "tooltip-settings" or "follow-up-suggestions-settings" or "ai-follow-up-suggestions-settings");
+        (bool?)state[key] ?? (key is "tooltip-settings" or "follow-up-suggestions-settings" or "ai-follow-up-suggestions-settings" or "shared-worker-settings");
 
     public Task<JObject> GetSnapshotAsync()
     {

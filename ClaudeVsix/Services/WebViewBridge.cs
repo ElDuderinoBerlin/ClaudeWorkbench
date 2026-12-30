@@ -240,7 +240,7 @@ internal sealed class WebViewBridge : IDisposable
                 if (type.EndsWith("-settings-request", StringComparison.Ordinal) || type.EndsWith("-settings-set", StringComparison.Ordinal))
                 {
                     key = type.Substring(0, type.LastIndexOf('-'));
-                    if (key is not ("diagnostic-settings" or "tooltip-settings" or "follow-up-suggestions-settings" or "ai-follow-up-suggestions-settings")) break;
+                    if (key is not ("diagnostic-settings" or "tooltip-settings" or "follow-up-suggestions-settings" or "ai-follow-up-suggestions-settings" or "shared-worker-settings")) break;
                     if (type.EndsWith("-set", StringComparison.Ordinal)) await SaveAsync(key, message["enabled"]);
                     var enabled = WebViewStateStore.IsEnabled(_state, key);
                     _post(new JObject { ["type"] = key + "-state", ["enabled"] = enabled });
@@ -548,6 +548,21 @@ internal sealed class WebViewBridge : IDisposable
     private void OnNotification(JObject message)
     {
         var method = (string?)message["method"] ?? "";
+        if (method == "runtime/disconnected")
+        {
+            foreach (var active in _activeTurns.ToArray())
+                OnNotification(new JObject
+                {
+                    ["type"] = "mcp-notification", ["hostId"] = "local", ["method"] = "turn/completed",
+                    ["params"] = new JObject
+                    {
+                        ["threadId"] = active.Key,
+                        ["turn"] = new JObject { ["id"] = active.Value.Id, ["status"] = "failed",
+                            ["error"] = new JObject { ["message"] = ClaudeLanguage.T("workerEnd") } }
+                    }
+                });
+            return;
+        }
         if (method == "runtime/ready")
         {
             _cliPath = (string?)message["params"]?["executable"];

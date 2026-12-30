@@ -9,7 +9,12 @@ namespace ClaudeWorkbench;
 internal static class ClaudeLanguage
 {
     private static readonly JObject Catalog = LoadCatalog();
+#if NET11_0_OR_GREATER
+    private static readonly System.Threading.AsyncLocal<string?> Language = new();
+    private static string? _selected { get => Language.Value; set => Language.Value = value; }
+#else
     private static string? _selected;
+#endif
 
     internal static string? Selected
     {

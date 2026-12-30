@@ -8,10 +8,23 @@ internal static class AppServerProcess
     internal static async Task<int> RunAsync()
     {
         Console.InputEncoding = new System.Text.UTF8Encoding(false);
+        return await ServeAsync(Console.In, Console.Out, shared: false);
+    }
+
+    internal static async Task<int> ServeAsync(TextReader input, TextWriter output, bool shared)
+    {
         using var shutdown = new CancellationTokenSource();
+        using var pool = shared ? new ClaudeSessionPool() : null;
+        var writer = TextWriter.Synchronized(output);
+        void Post(JObject message)
+        {
+            if (shutdown.IsCancellationRequested) return;
+            try { writer.WriteLine(message.ToString(Formatting.None)); }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException) { shutdown.Cancel(); }
+        }
         var account = new ClaudeAccount();
         var models = new ClaudeModels(account);
-        var engine = new ClaudeEngine(Post);
+        var engine = new ClaudeEngine(Post) { Pool = pool };
         try
         {
             Post(new JObject { ["jsonrpc"] = "2.0", ["method"] = "runtime/ready",
@@ -20,7 +33,7 @@ internal static class AppServerProcess
         catch (FileNotFoundException) { }
         try
         {
-            while (await Console.In.ReadLineAsync() is { } line)
+            while (!shutdown.IsCancellationRequested && await input.ReadLineAsync() is { } line)
             {
                 var response = new JObject { ["jsonrpc"] = "2.0" };
                 try
@@ -34,7 +47,7 @@ internal static class AppServerProcess
                     if (method == "account/usage")
                     {
                         // A slow usage lookup must not block chat, cancellation or model changes.
-                        _ = PostUsageAsync(response, settings, shutdown.Token);
+                        _ = PostUsageAsync(response, settings, shutdown.Token, Post);
                         continue;
                     }
                     var refresh = (bool?)args["refresh"] == true;
@@ -64,12 +77,11 @@ internal static class AppServerProcess
         }
     }
 
-    private static async Task PostUsageAsync(JObject response, JObject settings, CancellationToken cancellation)
+    private static async Task PostUsageAsync(JObject response, JObject settings, CancellationToken cancellation, Action<JObject> post)
     {
         try { response["result"] = await ClaudeQuota.ReadUsageAsync(settings, cancellation); }
         catch (Exception) { response["result"] = new JObject(); }
-        if (!cancellation.IsCancellationRequested) Post(response);
+        if (!cancellation.IsCancellationRequested) post(response);
     }
 
-    private static void Post(JObject message) => Console.WriteLine(message.ToString(Formatting.None));
 }

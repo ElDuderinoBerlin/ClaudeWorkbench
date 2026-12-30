@@ -5,6 +5,7 @@ using ClaudeWorker;
 
 Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
+if (args is ["shared", var pipeName]) return await SharedWorkerHost.RunAsync(pipeName);
 if (args is ["app-server"]) return await AppServerProcess.RunAsync();
 if (args is ["follow-up-suggestion"]) return await IsolatedRequest.RunAsync(inlineEdit: false);
 if (args is ["inline-edit"]) return await IsolatedRequest.RunAsync(inlineEdit: true);

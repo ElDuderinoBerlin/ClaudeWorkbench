@@ -25,9 +25,18 @@ internal static class SuggestionClient
         if (start == null) return null;
         var input = new JObject
         {
-            ["context"] = context,
+            ["context"] = context, ["cwd"] = root,
             ["settings"] = new JObject(settings.Properties().Where(p => p.Name == "language" || p.Name.StartsWith("claude-", StringComparison.Ordinal) && p.Name != "claude-quota" && !p.Name.StartsWith("claude-last-chat", StringComparison.Ordinal)))
         };
+        if (mode == ClaudeWorkerProcess.FollowUpSuggestionMode && WebViewStateStore.IsEnabled(settings, "shared-worker-settings"))
+        {
+            using var pipe = await SharedWorkerConnection.OpenAsync(start.FileName, "", mode, cancellation).ConfigureAwait(false);
+            using var cancel = cancellation.Register(pipe.Dispose);
+            await pipe.Input.WriteLineAsync(input.ToString(Formatting.None)).ConfigureAwait(false);
+            var line = await pipe.Output.ReadLineAsync().ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
+            return line == null ? null : (string?)JToken.Parse(line);
+        }
         using var process = Process.Start(start);
         if (process == null) return null;
         using var writer = new StreamWriter(process.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
