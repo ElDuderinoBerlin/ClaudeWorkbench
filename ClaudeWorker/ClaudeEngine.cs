@@ -19,7 +19,8 @@ internal sealed class ClaudeEngine
     {
         _post = post;
         _state = new JObject();
-        directory ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix");
+        // The worker tests must never touch the chats of the current user.
+        directory ??= Environment.GetEnvironmentVariable("WORKBENCH_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix");
         Directory.CreateDirectory(directory);
         _historyPath = Path.Combine(directory, "threads.json");
         _threads = File.Exists(_historyPath) ? JObject.Parse(File.ReadAllText(_historyPath)) : new JObject();
