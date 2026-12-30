@@ -16,7 +16,7 @@ internal sealed class ClaudeIdeCommands
     private enum Command
     {
         InlineEdit = 0x0110, AddSelection, Add, Explain, WriteUnitTests, Review,
-        ReviewChanges, SuggestCommitMessage, WritePullRequestDescription, AttachDocumentTab
+        ReviewChanges, SuggestCommitMessage, WritePullRequestDescription
     }
 
     private readonly ClaudePackage _package;
@@ -40,11 +40,6 @@ internal sealed class ClaudeIdeCommands
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         menu.Text = ClaudeLanguage.T(command.ToString());
-        if (command == Command.AttachDocumentTab)
-        {
-            menu.Enabled = SolutionContextService.GetDocumentTabPath() != null;
-            return;
-        }
         var dte = Package.GetGlobalService(typeof(DTE)) as DTE;
         var editor = dte?.ActiveDocument != null && !InExplorer(dte);
         menu.Enabled = command switch
@@ -67,15 +62,6 @@ internal sealed class ClaudeIdeCommands
         await _package.JoinableTaskFactory.SwitchToMainThreadAsync(_package.DisposalToken);
         try
         {
-            if (command == Command.AttachDocumentTab)
-            {
-                var path = SolutionContextService.GetDocumentTabPath()
-                    ?? throw new InvalidOperationException(ClaudeLanguage.T("chooseFile"));
-                var window = await _package.ShowWindowAsync();
-                await window.AttachDocumentAsync(path, _package.DisposalToken);
-                return;
-            }
-
             var root = _context.TryGetBestWorkspaceDirectory()
                 ?? throw new InvalidOperationException(ClaudeLanguage.T("openFirst"));
             if (command == Command.InlineEdit)

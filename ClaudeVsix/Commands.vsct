@@ -30,17 +30,6 @@
       </Group>
     </Groups>
     <Buttons>
-      <Button guid="guidClaudeCommands" id="AttachDocumentTab" priority="0x01B0" type="Button">
-        <Parent guid="guidSHLMainMenu" id="IDG_VS_EZ_DOCWINDOWPATHOPS" />
-        <Icon guid="guidClaudeImages" id="Brain" />
-        <CommandFlag>TextChanges</CommandFlag>
-        <Strings>
-          <ButtonText>Attach File to Claude</ButtonText>
-          <CommandName>Claude.AttachDocumentTab</CommandName>
-          <CanonicalName>Claude.AttachDocumentTab</CanonicalName>
-          <LocCanonicalName>Claude.AttachDocumentTab</LocCanonicalName>
-        </Strings>
-      </Button>
       <Button guid="guidClaudeCommands" id="ShowClaude" priority="0x0100" type="Button">
         <Parent guid="guidClaudeCommands" id="ViewGroup" />
         <Icon guid="guidClaudeImages" id="Brain" />
@@ -199,7 +188,6 @@
       <IDSymbol name="ReviewChanges" value="0x0116" />
       <IDSymbol name="SuggestCommitMessage" value="0x0117" />
       <IDSymbol name="WritePullRequestDescription" value="0x0118" />
-      <IDSymbol name="AttachDocumentTab" value="0x0119" />
       <IDSymbol name="ShowClaude" value="0x0100" />
       <IDSymbol name="RuntimeDiagnostics" value="0x0101" />
     </GuidSymbol>

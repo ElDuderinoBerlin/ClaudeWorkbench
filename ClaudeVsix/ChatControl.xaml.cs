@@ -184,17 +184,6 @@ public sealed partial class ChatControl : Grid, IDisposable
         }
     }
 
-    internal async Task AttachDocumentAsync(string path, CancellationToken cancellation)
-    {
-        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(cancellation);
-        await ExecuteWhenComposerReadyAsync("""
-            [...document.querySelectorAll('[data-codex-composer="true"][contenteditable="true"]')]
-                .some(editor => editor.getClientRects().length > 0)
-            """, cancellation);
-        if (!AttachDroppedPaths(new[] { path }))
-            throw new InvalidOperationException(ClaudeLanguage.T("chooseFile"));
-    }
-
     internal async Task AppendPromptAsync(string text, bool submit, CancellationToken cancellation)
     {
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(cancellation);

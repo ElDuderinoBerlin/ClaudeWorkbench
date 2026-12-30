@@ -66,8 +66,6 @@ With **Cancel**, sending a follow-up stops the current response and starts a new
 
 Long pastes appear as removable text attachments. Click one to preview it. Claude Workbench sends the full text in the message, including queued follow-ups, without requiring a file on disk.
 
-Right-click a saved document tab and choose **Attach File to Claude** to add the file on disk to your current draft. The command keeps any text and attachments already in the chat and leaves sending up to you. Save pending edits first to include them.
-
 Drag files, folders, or projects from Solution Explorer into the chat. You can also drag files from Windows Explorer or use **+ → Add photos & files** to select multiple files. Long lists wrap into rows and scroll vertically. Use the **X** on a file to remove it from the draft.
 
 Claude Workbench sends selected images and PDFs directly with the request, including files outside the solution. You can send a PDF on its own or with a question. Each attachment can be up to 20 MiB, with a combined limit of 40 MiB. Claude Code and the selected model may impose smaller limits.
