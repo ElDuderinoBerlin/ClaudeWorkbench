@@ -22,13 +22,17 @@ namespace ClaudeVsix;
 public sealed partial class ChatControl : Grid, IDisposable
 {
     private WebView2 _browser = new() { AllowExternalDrop = false };
-    private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12) };
+    private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button _retry = new() { Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(12, 4, 12, 4),
+        HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly StackPanel _failure = new() { Margin = new Thickness(12), Visibility = Visibility.Collapsed };
     private readonly WebViewStateStore _store = new();
     private string _id = Guid.NewGuid().ToString("N");
     private IntPtr _rootHandle;
     private IntPtr _nativeHandle;
     private int _attachment;
     private bool _initializing;
+    private bool _failed;
     private JObject? _state;
     private CoreWebView2Environment? _environment;
     private WebViewBridge? _bridge;
@@ -38,7 +42,11 @@ public sealed partial class ChatControl : Grid, IDisposable
     {
         InitializeDropTargets();
         Children.Add(_browser);
-        Children.Add(_error);
+        _error.SetResourceReference(TextBlock.ForegroundProperty, VsBrushes.ToolWindowTextKey);
+        _retry.Click += (_, _) => ScheduleAttachment();
+        _failure.Children.Add(_error);
+        _failure.Children.Add(_retry);
+        Children.Add(_failure);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         PresentationSource.AddSourceChangedHandler(this, OnSourceChanged);
@@ -65,8 +73,10 @@ public sealed partial class ChatControl : Grid, IDisposable
         var native = _browser.Handle;
         var changed = _rootHandle != IntPtr.Zero && (_rootHandle != root ||
             (_nativeHandle != IntPtr.Zero && native != IntPtr.Zero && _nativeHandle != native));
-        if (changed)
+        // A WebView whose initialization failed cannot be initialized again.
+        if (changed || _failed)
         {
+            _failed = false;
             DisposeDropTargets();
             var previous = _browser;
             _browser = new WebView2 { AllowExternalDrop = false };
@@ -95,7 +105,7 @@ public sealed partial class ChatControl : Grid, IDisposable
             var state = _state ?? await _store.GetSnapshotAsync();
             if (_disposed || browser != _browser) return;
             _state = state;
-            _error.Text = "";
+            _failure.Visibility = Visibility.Collapsed;
             if (_bridge == null)
             {
                 _bridge = new WebViewBridge(Post, _store, state);
@@ -104,7 +114,13 @@ public sealed partial class ChatControl : Grid, IDisposable
                 SolutionEvents.OnAfterCloseSolution += OnWorkspaceChanged;
                 SolutionEvents.OnAfterOpenFolder += OnWorkspaceChanged;
                 SolutionEvents.OnAfterCloseFolder += OnWorkspaceChanged;
-                await _bridge.RestoreLastChatAsync();
+                try { await _bridge.RestoreLastChatAsync(); }
+                catch (Exception ex)
+                {
+                    // Open an empty chat instead. The settings needed for a repair are part of this view.
+                    RuntimeDiagnostics.Failed(ex);
+                    _bridge.ShowNotice(ex.Message);
+                }
                 if (_disposed || browser != _browser) return;
             }
             var html = CreateShell(root, state);
@@ -151,7 +167,14 @@ public sealed partial class ChatControl : Grid, IDisposable
         {
             if (_disposed || browser != _browser) return;
             RuntimeDiagnostics.Failed(ex);
+            _failed = true;
+            _initializing = false;
+            _environment = null;
             _error.Text = ex.Message;
+            _retry.Content = ClaudeLanguage.T("retry");
+            // The native browser window would cover the message.
+            browser.Visibility = Visibility.Collapsed;
+            _failure.Visibility = Visibility.Visible;
         }
     }
 

@@ -196,6 +196,7 @@ test('A chat that cannot be saved reports a notice and is stored with the next t
     const chat = await client.newChat();
     await client.send(chat, 'one');
     const file = join(host.data, 'threads', chat + '.json');
+    await until(() => existsSync(file), 'The first turn was not stored');
     const saved = readFileSync(file);
     rmSync(file);
     mkdirSync(file);
@@ -205,4 +206,24 @@ test('A chat that cannot be saved reports a notice and is stored with the next t
     writeFileSync(file, saved);
     await client.send(chat, 'three');
     assert.deepEqual(texts(await (await host.connect()).read(chat)), ['one', 'two', 'three']);
+});
+
+test('A damaged history file costs one chat and never the extension', async t => {
+    const host = new Host(t);
+    writeFileSync(join(host.data, 'threads.json'), '{"abc": {"id": ');
+    let client = await host.connect();
+    assert.deepEqual((await client.request('history/list')).result, []);
+    assert.ok(client.notes.some(note => note.method === 'runtime/notice' && note.params.text.includes('threads.json.damaged-')));
+    const good = await client.newChat();
+    await client.send(good, 'good');
+    const folder = join(host.data, 'threads');
+    writeFileSync(join(folder, randomUUID() + '.json'), '');
+    writeFileSync(join(folder, randomUUID() + '.json'), Buffer.alloc(64));
+    client = await host.connect();
+    assert.deepEqual((await client.request('history/list')).result.map(item => item.id), [good]);
+    assert.equal(readdirSync(folder).filter(name => name.includes('.damaged-')).length, 2);
+    // The window that still has the chat in memory restores it.
+    writeFileSync(join(folder, good + '.json'), '{');
+    await client.send(good, 'again');
+    assert.deepEqual(texts(await (await host.connect()).read(good)), ['good', 'again']);
 });

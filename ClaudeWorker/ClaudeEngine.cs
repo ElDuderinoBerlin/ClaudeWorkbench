@@ -23,7 +23,7 @@ internal sealed class ClaudeEngine
         _state = new JObject();
         // The worker tests must never touch the chats of the current user.
         directory ??= Environment.GetEnvironmentVariable("WORKBENCH_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix");
-        _history = new ChatHistory(directory, _runningTurns.Contains);
+        _history = new ChatHistory(directory, _runningTurns.Contains, Warn);
         _threads = _history.Threads;
     }
 

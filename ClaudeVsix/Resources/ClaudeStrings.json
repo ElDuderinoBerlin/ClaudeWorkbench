@@ -166,6 +166,9 @@
   "gitDir": ["Git-Arbeitsordner fehlt", "The Git working directory does not exist", "No existe el directorio de trabajo de Git", "Le dossier de travail Git est introuvable", "O diretório de trabalho do Git não existe"],
   "base": ["Basis", "Base", "Base", "Base", "Base"],
   "historySave": ["Der Chatverlauf konnte nicht gespeichert werden.", "The chat history could not be saved.", "No se pudo guardar el historial del chat.", "Impossible d’enregistrer l’historique de la conversation.", "Não foi possível salvar o histórico do chat."],
+  "historyLoad": ["Der bisherige Chatverlauf konnte nicht übernommen werden.", "The previous chat history could not be imported.", "No se pudo importar el historial anterior del chat.", "Impossible d’importer l’ancien historique des conversations.", "Não foi possível importar o histórico anterior do chat."],
+  "historyDamaged": ["Eine beschädigte Verlaufsdatei wurde beiseitegelegt. Die übrigen Chats sind weiter verfügbar.", "A damaged history file was set aside. Your other chats remain available.", "Se apartó un archivo de historial dañado. Los demás chats siguen disponibles.", "Un fichier d’historique endommagé a été mis de côté. Les autres conversations restent disponibles.", "Um arquivo de histórico danificado foi separado. Os outros chats continuam disponíveis."],
+  "retry": ["Erneut versuchen", "Try again", "Reintentar", "Réessayer", "Tentar novamente"],
   "historyBusy": ["Der Chatverlauf wird gerade von einem anderen Fenster verwendet.", "Another window is using the chat history.", "Otra ventana está usando el historial del chat.", "Une autre fenêtre utilise l’historique des conversations.", "Outra janela está usando o histórico do chat."],
   "gitUpdate": ["Änderung von Claude", "Update from Claude", "Actualización de Claude", "Mise à jour de Claude", "Atualização do Claude"]
 }

@@ -9,25 +9,35 @@ internal sealed class ChatHistory
 {
     private readonly string _folder;
     private readonly Func<string, bool> _isRunningHere;
+    private readonly Action<string> _warn;
     private readonly Dictionary<string, (DateTime Written, long Length)> _seen = new(StringComparer.OrdinalIgnoreCase);
 
     internal JObject Threads { get; } = new();
 
-    internal ChatHistory(string directory, Func<string, bool> isRunningHere)
+    internal ChatHistory(string directory, Func<string, bool> isRunningHere, Action<string> warn)
     {
+        _warn = warn;
         _folder = Path.Combine(directory, "threads");
         _isRunningHere = isRunningHere;
         Directory.CreateDirectory(_folder);
         var previous = Path.Combine(directory, "threads.json");
-        if (File.Exists(previous)) Locked(() => Import(previous));
+        try
+        {
+            if (File.Exists(previous)) Locked(() => Import(previous));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            // Keep the old file and try again with the next connection.
+            _warn(ClaudeLanguage.T("historyLoad") + " " + ex.Message);
+        }
         Refresh();
     }
 
     // Earlier versions kept all chats in one file. Keep it as a backup after the import.
     private void Import(string previous)
     {
-        if (!File.Exists(previous)) return;
-        foreach (var chat in Read(previous).Properties())
+        if (!File.Exists(previous) || TryRead(previous) is not { } chats) return;
+        foreach (var chat in chats.Properties())
         {
             if (chat.Value is not JObject thread || !Guid.TryParse(chat.Name, out _)) continue;
             thread["id"] ??= chat.Name;
@@ -45,14 +55,38 @@ internal sealed class ChatHistory
             .Where(file => !_seen.TryGetValue(file.Name, out var known) || known != (file.LastWriteTimeUtc, file.Length))
             .ToArray();
         if (changed.Length == 0) return;
-        Locked(() =>
+        try
         {
-            foreach (var file in changed)
+            Locked(() =>
             {
-                Merge(Read(file.FullName));
-                Remember(file.FullName);
-            }
-        });
+                foreach (var file in changed)
+                {
+                    try
+                    {
+                        if (!file.Exists || TryRead(file.FullName) is not { } stored) continue;
+                        stored["id"] ??= Path.GetFileNameWithoutExtension(file.Name);
+                        Merge(stored);
+                        Remember(file.FullName);
+                    }
+                    // Another program holds this file. The next request reads it again.
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            });
+        }
+        catch (TimeoutException) { }
+    }
+
+    // A damaged file costs one chat at most. Set it aside so that it can still be repaired by hand.
+    private JObject? TryRead(string file)
+    {
+        try { return Read(file); }
+        catch (JsonException)
+        {
+            var damaged = $"{file}.damaged-{DateTime.Now:yyyyMMdd-HHmmss-fff}";
+            File.Move(file, damaged);
+            _warn(ClaudeLanguage.T("historyDamaged") + "\n" + damaged);
+            return null;
+        }
     }
 
     internal void Update(JObject thread, Action<JObject> change)
@@ -60,7 +94,7 @@ internal sealed class ChatHistory
         var file = FileFor((string)thread["id"]!);
         Locked(() =>
         {
-            var stored = File.Exists(file) ? Read(file) : (JObject)thread.DeepClone();
+            var stored = (File.Exists(file) ? TryRead(file) : null) ?? (JObject)thread.DeepClone();
             change(stored);
             Write(file, stored);
             Merge(stored);

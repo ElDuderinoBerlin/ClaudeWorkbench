@@ -38,6 +38,8 @@ internal sealed class WebViewBridge : IDisposable
     private readonly WorkerClient _engine;
     private readonly ClaudeModelSelection _modelSelection;
     private string? _cliPath;
+    private bool _viewReady;
+    private string? _notice;
     internal string CurrentRoute { get; private set; } = "/";
     private string _chatRoute = "/";
     private readonly Dictionary<string, (string Id, TaskCompletionSource<bool> Completion)> _activeTurns = new();
@@ -79,7 +81,9 @@ internal sealed class WebViewBridge : IDisposable
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
         var solution = _context.TryGetSolutionPath();
         _workspaceDirectory = _context.TryGetBestWorkspaceDirectory() ?? "";
-        return await RestoreWorkspaceAsync(solution ?? Root);
+        // A missing configured directory must not keep the chat and its settings from opening.
+        var configured = (string?)_state["claude-directory"];
+        return await RestoreWorkspaceAsync(solution ?? (Directory.Exists(configured) ? configured! : _workspaceDirectory));
     }
 
     internal async Task<bool> RestoreWorkspaceAsync(string path)
@@ -138,6 +142,8 @@ internal sealed class WebViewBridge : IDisposable
             case "ready":
                 _post(VisualStudioTheme.Capture().ToMessage());
                 PostComposerBehavior();
+                _viewReady = true;
+                if (_notice is { } notice) ShowNotice(notice);
                 break;
             case "claude-notice":
                 RuntimeDiagnostics.Notice((string?)message["level"], (string?)message["text"]);
@@ -254,6 +260,14 @@ internal sealed class WebViewBridge : IDisposable
 
     private void ShowCommandMessage(string text)
         => _post(new JObject { ["type"] = "workbench-command-message", ["text"] = text });
+
+    // The worker can report a problem before the chat view exists. Keep it until the view is ready.
+    internal void ShowNotice(string text)
+    {
+        RuntimeDiagnostics.Notice("warning", text);
+        _notice = _viewReady ? null : text;
+        if (_viewReady) ShowCommandMessage(text);
+    }
 
     private async Task RunCommandAsync(JObject message)
     {
@@ -572,8 +586,7 @@ internal sealed class WebViewBridge : IDisposable
         RuntimeDiagnostics.Write(method, _state);
         if (method == "runtime/notice")
         {
-            RuntimeDiagnostics.Notice((string?)message["params"]?["level"], (string?)message["params"]?["text"]);
-            ShowCommandMessage((string?)message["params"]?["text"] ?? "");
+            ShowNotice((string?)message["params"]?["text"] ?? "");
             return;
         }
         if (method == "runtime/quota" && message["params"] is JObject limits)
