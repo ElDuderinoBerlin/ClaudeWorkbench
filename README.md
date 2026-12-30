@@ -149,7 +149,7 @@ Follow-up suggestions use the latest reply to name the next task, ask for a reco
 
 AI-generated suggestions are enabled by default. Each generation uses an additional request to the selected model with the latest exchange and up to two earlier exchanges for context. To keep only local suggestions, turn off **Settings → General → Visual Studio → Use AI for follow-up suggestions**. Your choice is saved across restarts. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 
-Claude Workbench stores settings and chat history locally in `%LOCALAPPDATA%\ClaudeVsix`. Claude Code manages its own session transcripts. **View → Claude Runtime Diagnostics** shows the worker version, process ID, CLI path, and last startup error.
+Claude Workbench stores settings and chat history locally in `%LOCALAPPDATA%\ClaudeVsix`. Each chat has its own file in `threads`, and images are stored once in `images`. Several windows can add messages to the same chat. A message sent in another window appears after its answer is complete, the next time the chat is loaded. The first start after an update imports the previous `threads.json` and keeps it as `threads.json.migrated`. A damaged chat file is renamed to `*.damaged-<time>` and does not affect other chats. Claude Code manages its own session transcripts. **View → Claude Runtime Diagnostics** shows the worker version, process ID, CLI path, and last startup error.
 
 ## Chat diagnostics
 
@@ -170,6 +170,8 @@ dotnet run --file scripts/Test-Quota.cs -c Release
 ```
 
 The package check verifies the language files and tool window registrations. The worker tests cover sign-in, model availability, reasoning levels, session arguments, and translation coverage. To check the interface, select each of the five languages under **General → Language**. After each switch, check the labels in the chat, settings, and usage panel. Then open an older chat and restart Visual Studio with a solution. That chat should reappear.
+
+After a Release build, run `node --test scripts/tests/worker.test.mjs`. It builds a simulated `claude.exe`, starts the worker with it and checks interruption, error messages and the chat history with several windows. The test uses temporary folders only and also runs in CI.
 
 After a solution build, run `pwsh -NoProfile -File ./scripts/Test-SharedWorker.ps1 -Configuration Release` in PowerShell 7.4 or newer. The test runs two clients in both modes, checks their process IDs and verifies that the surviving client still receives responses when its peer disconnects. The clients request different models to detect responses that reach the wrong window. The test sends no model prompt.
 
