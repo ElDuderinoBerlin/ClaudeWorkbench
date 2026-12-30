@@ -570,6 +570,12 @@ internal sealed class WebViewBridge : IDisposable
             return;
         }
         RuntimeDiagnostics.Write(method, _state);
+        if (method == "runtime/notice")
+        {
+            RuntimeDiagnostics.Notice((string?)message["params"]?["level"], (string?)message["params"]?["text"]);
+            ShowCommandMessage((string?)message["params"]?["text"] ?? "");
+            return;
+        }
         if (method == "runtime/quota" && message["params"] is JObject limits)
         {
             UpdateQuotaAsync(limits).FileAndForget("ClaudeVsix/Quota");

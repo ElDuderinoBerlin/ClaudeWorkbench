@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -151,4 +151,58 @@ test('Concurrent lookups share one CLI process and requests keep their order', a
         client.request('thread/read', { threadId: chat }, { 'claude-model': 'fable' }).then(() => order.push('first')),
         client.request('thread/name/set', { threadId: chat, name: 'Name' }).then(() => order.push('second'))]);
     assert.deepEqual(order, ['first', 'second']);
+});
+
+test('Two windows add turns to the same chat without losing any', async t => {
+    const host = new Host(t);
+    const first = await host.connect();
+    const chat = await first.newChat();
+    await first.send(chat, 'one');
+    const second = await host.connect();
+    assert.deepEqual(texts(await second.read(chat)), ['one']);
+    await first.send(chat, 'two');
+    await second.send(chat, 'three');
+    await Promise.all([first.send(chat, 'four'), second.send(chat, 'five')]);
+    await second.request('thread/name/set', { threadId: chat, name: 'Renamed' });
+    await first.send(chat, 'six');
+    for (const client of [first, second, await host.connect()]) {
+        const saved = await client.read(chat);
+        assert.deepEqual(texts(saved).slice(0, 3), ['one', 'two', 'three']);
+        assert.deepEqual(texts(saved).slice(3, 5).sort(), ['five', 'four']);
+        assert.equal(texts(saved)[5], 'six');
+        assert.equal(saved.name, 'Renamed');
+    }
+    const other = await first.newChat();
+    await first.send(other, 'new');
+    assert.ok((await second.request('history/list')).result.some(item => item.id === other));
+});
+
+test('Chats of an earlier version are imported once and kept as a backup', async t => {
+    const host = new Host(t);
+    const id = randomUUID();
+    writeFileSync(join(host.data, 'threads.json'), JSON.stringify({ [id]: {
+        id, preview: 'old', cwd: host.workspace, workspace: host.workspace, updatedAt: 5,
+        turns: [{ id: 'a', status: 'completed', items: [{ type: 'userMessage', content: [{ type: 'text', text: '2026-01-02T03:04:05Z' }] }] }] } }));
+    const client = await host.connect();
+    assert.deepEqual(texts(await client.read(id)), ['2026-01-02T03:04:05Z']);
+    await client.send(id, 'next');
+    assert.deepEqual(texts(await (await host.connect()).read(id)), ['2026-01-02T03:04:05Z', 'next']);
+    assert.ok(existsSync(join(host.data, 'threads.json.migrated')) && !existsSync(join(host.data, 'threads.json')));
+});
+
+test('A chat that cannot be saved reports a notice and is stored with the next turn', async t => {
+    const host = new Host(t);
+    const client = await host.connect();
+    const chat = await client.newChat();
+    await client.send(chat, 'one');
+    const file = join(host.data, 'threads', chat + '.json');
+    const saved = readFileSync(file);
+    rmSync(file);
+    mkdirSync(file);
+    await client.send(chat, 'two');
+    await until(() => client.notes.some(note => note.method === 'runtime/notice'), 'The failed save was not reported');
+    rmSync(file, { recursive: true });
+    writeFileSync(file, saved);
+    await client.send(chat, 'three');
+    assert.deepEqual(texts(await (await host.connect()).read(chat)), ['one', 'two', 'three']);
 });

@@ -10,7 +10,8 @@ internal sealed class ClaudeEngine
     private readonly JObject _state;
     private string? _workspace;
     private readonly object _sync = new();
-    private readonly string _historyPath;
+    private readonly ChatHistory _history;
+    private readonly HashSet<string> _runningTurns = new();
     private readonly Dictionary<string, Task> _running = new();
     private readonly JObject _threads;
     private readonly Dictionary<string, CancellationTokenSource> _active = new();
@@ -22,9 +23,8 @@ internal sealed class ClaudeEngine
         _state = new JObject();
         // The worker tests must never touch the chats of the current user.
         directory ??= Environment.GetEnvironmentVariable("WORKBENCH_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeVsix");
-        Directory.CreateDirectory(directory);
-        _historyPath = Path.Combine(directory, "threads.json");
-        _threads = File.Exists(_historyPath) ? JObject.Parse(File.ReadAllText(_historyPath)) : new JObject();
+        _history = new ChatHistory(directory, _runningTurns.Contains);
+        _threads = _history.Threads;
     }
 
     private static string Id() => Guid.NewGuid().ToString("D");
@@ -91,6 +91,8 @@ internal sealed class ClaudeEngine
     private JToken Handle(string method, JObject args, string root)
     {
         var id = (string?)args["threadId"] ?? "";
+        if (method == "history/list" || method == "turn/start" || method.StartsWith("thread/", StringComparison.Ordinal))
+            _history.Refresh();
         switch (method)
         {
             case "history/list":
@@ -137,10 +139,12 @@ internal sealed class ClaudeEngine
                 Notify("thread/settings/updated", new JObject { ["threadId"] = id, ["threadSettings"] = settings });
                 return new JObject();
             case "thread/name/set":
-                Thread(id)["updatedAt"] = Now();
-                Thread(id)["name"] = args["name"];
+                _history.Update(Thread(id), stored =>
+                {
+                    stored["updatedAt"] = Now();
+                    stored["name"] = args["name"];
+                });
                 Notify("thread/name/updated", new JObject { ["threadId"] = id, ["threadName"] = args["name"] });
-                Save(Thread(id));
                 return new JObject();
             case "thread/compact/start":
                 var current = Thread(id);
@@ -230,6 +234,7 @@ internal sealed class ClaudeEngine
         thread["updatedAt"] = Now();
         var cancel = new CancellationTokenSource();
         _active.Add(id, cancel);
+        _runningTurns.Add((string)turn["id"]!);
         _running[id] = RunAsync(thread, turn, prompt, args, cancel, (JObject)_state.DeepClone());
         return new JObject { ["turn"] = turn.DeepClone() };
     }
@@ -305,33 +310,32 @@ internal sealed class ClaudeEngine
                 ((JArray)turn["items"]!).Add(assistant);
                 Notify("item/completed", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
                 Notify("turn/completed", new JObject { ["threadId"] = id, ["turn"] = turn });
-                Save(thread);
+                Save(thread, turn);
+                _runningTurns.Remove(turnId);
             }
         }
     }
 
-    private void Save(JObject thread)
+    // The answer is already on screen. A failed save must not end the turn, but it must be visible.
+    private void Save(JObject thread, JObject turn)
     {
-        var temp = _historyPath + "." + Id() + ".tmp";
-        using var mutex = new Mutex(false, @"Local\ClaudeVsix.Threads");
-        try { mutex.WaitOne(); }
-        catch (AbandonedMutexException) { }
         try
         {
-            var stored = File.Exists(_historyPath) ? JObject.Parse(File.ReadAllText(_historyPath)) : new JObject();
-            // Never flush stale copies of another client's conversations.
-            var id = (string)thread["id"]!;
-            if ((long?)stored[id]?["updatedAt"] > (long?)thread["updatedAt"]) return;
-            stored[id] = thread;
-            File.WriteAllText(temp, stored.ToString(Newtonsoft.Json.Formatting.None));
-            File.Move(temp, _historyPath, true);
+            _history.Update(thread, stored =>
+            {
+                stored["updatedAt"] = Math.Max((long?)stored["updatedAt"] ?? 0, (long?)thread["updatedAt"] ?? 0);
+                stored["sessionId"] = thread["sessionId"]?.DeepClone();
+                if (string.IsNullOrEmpty((string?)stored["preview"])) stored["preview"] = thread["preview"]?.DeepClone();
+                ChatHistory.PutTurn(stored, thread, turn);
+            });
         }
-        finally
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or Newtonsoft.Json.JsonException)
         {
-            mutex.ReleaseMutex();
-            File.Delete(temp);
+            Warn(ClaudeLanguage.T("historySave") + " " + ex.Message);
         }
     }
+
+    private void Warn(string text) => Notify("runtime/notice", new JObject { ["level"] = "warning", ["text"] = text });
 
     private void Notify(string method, JObject args) => _post(new JObject
     {

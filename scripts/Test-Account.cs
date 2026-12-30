@@ -230,7 +230,6 @@ try
 }
 finally
 {
-    File.Delete(Path.Combine(testDirectory.FullName, "threads.json"));
-    testDirectory.Delete();
+    testDirectory.Delete(recursive: true);
 }
 Console.WriteLine("Claude account, model, session, attachment, workspace and language checks passed");
