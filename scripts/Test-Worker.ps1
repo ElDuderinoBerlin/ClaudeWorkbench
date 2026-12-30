@@ -71,6 +71,15 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     if ($describe.Invoke($null, @()) -notmatch '\d+:\d+.*Send command failed') {
         throw 'The last chat error was lost after the notification expired'
     }
+    $describeEnvironment = $assembly.GetType('ClaudeVsix.Services.SharedWorkerConnection', $true).GetMethod(
+        'DescribeEnvironment', [Reflection.BindingFlags]'Static,NonPublic')
+    foreach ($name in 'HTTPS_PROXY', 'ANTHROPIC_MODEL', 'CLAUDE_CODE_USE_BEDROCK', 'AWS_PROFILE') {
+        $one = $describeEnvironment.Invoke($null, @(@{ PATH = 'x'; $name = 'one'; TEMP = 'a' }))
+        if ($one -eq $describeEnvironment.Invoke($null, @(@{ PATH = 'x'; $name = 'two' })) -or
+            $one -ne $describeEnvironment.Invoke($null, @(@{ PATH = 'x'; $name = 'one'; TEMP = 'b' }))) {
+            throw "$name does not separate shared workers"
+        }
+    }
     # Reopen an isolated settings store after a selection from the active chat.
     $storeType = $assembly.GetType('ClaudeVsix.Services.WebViewStateStore', $true)
     $storeCtor = $storeType.GetConstructor([Reflection.BindingFlags]'Instance,NonPublic', $null, [type[]]@([string]), $null)
