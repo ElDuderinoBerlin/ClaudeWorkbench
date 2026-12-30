@@ -247,3 +247,33 @@ test('Images are stored once outside the chat and return unchanged', async t => 
     rmSync(images, { recursive: true });
     assert.match((await client.read(id)).turns[0].items[0].content[1].text, /no longer available/);
 });
+
+test('Archived chats stay archived and unknown methods fail visibly', async t => {
+    const host = new Host(t);
+    const client = await host.connect();
+    const chat = await client.newChat();
+    await client.send(chat, 'one');
+    assert.deepEqual((await client.request('thread/archive', { threadId: chat })).result, {});
+    const later = await host.connect();
+    const list = async archived => (await later.request('thread/list', { archived })).result.data.map(item => item.id);
+    assert.deepEqual((await later.request('history/list')).result, []);
+    assert.deepEqual([await list(false), await list(true)], [[], [chat]]);
+    assert.equal((await later.request('thread/unarchive', { threadId: chat })).result.thread.id, chat);
+    assert.deepEqual([await list(false), await list(true)], [[chat], []]);
+    await client.request('thread/archive', { threadId: chat });
+    await later.send(chat, 'two');
+    assert.deepEqual(await list(false), [chat]);
+    assert.match((await client.request('thread/fork', { threadId: chat })).error.message, /thread\/fork/);
+    assert.deepEqual((await client.request('thread/unsubscribe', { threadId: chat })).result, {});
+});
+
+test('Archiving a chat ends its running turn', async t => {
+    const host = new Host(t);
+    const client = await host.connect();
+    const chat = await client.newChat();
+    host.configure({ turnDelay: 30000 });
+    await client.request('turn/start', { threadId: chat, input: [{ type: 'text', text: 'long' }] });
+    await client.request('thread/archive', { threadId: chat });
+    await until(() => client.notes.some(note => note.method === 'turn/completed'), 'The archived chat kept running');
+    assert.deepEqual((await (await host.connect()).request('history/list')).result, []);
+});

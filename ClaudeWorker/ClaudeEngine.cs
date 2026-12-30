@@ -67,8 +67,8 @@ internal sealed class ClaudeEngine
     private IEnumerable<JObject> SavedThreads() => _threads.Properties().Select(item => (JObject)item.Value)
         .Where(item => item["turns"]?.HasValues == true || !string.IsNullOrWhiteSpace((string?)item["name"]));
 
-    private IEnumerable<JObject> Threads() => SavedThreads()
-        .Where(item => ClaudeWorkspace.Matches(item, _workspace))
+    private IEnumerable<JObject> Threads(bool archived = false) => SavedThreads()
+        .Where(item => ClaudeWorkspace.Matches(item, _workspace) && ((bool?)item["archived"] == true) == archived)
         .OrderByDescending(item => (long?)item["updatedAt"]);
 
     public JArray History() => new(Threads().Select(item => new JObject
@@ -106,7 +106,7 @@ internal sealed class ClaudeEngine
             case "configRequirements/read":
                 return new JObject { ["requirements"] = null };
             case "thread/list":
-                return new JObject { ["data"] = new JArray(Threads().Select(thread => Summary(thread))), ["nextCursor"] = null };
+                return new JObject { ["data"] = new JArray(Threads((bool?)args["archived"] == true).Select(thread => Summary(thread))), ["nextCursor"] = null };
             case "thread/loaded/list":
                 return new JObject { ["data"] = new JArray(_active.Keys.Where(key => ClaudeWorkspace.Matches((JObject)_threads[key]!, _workspace))), ["nextCursor"] = null };
             case "thread/start":
@@ -148,6 +148,16 @@ internal sealed class ClaudeEngine
                 });
                 Notify("thread/name/updated", new JObject { ["threadId"] = id, ["threadName"] = args["name"] });
                 return new JObject();
+            case "thread/archive":
+                // Stop also discards the CLI process, so an archived chat cannot keep editing files.
+                if (_active.TryGetValue(id, out var running)) running.Cancel();
+                _history.Update(Thread(id), stored => stored["archived"] = true);
+                Notify("thread/archived", new JObject { ["threadId"] = id });
+                return new JObject();
+            case "thread/unarchive":
+                _history.Update(Thread(id), stored => stored["archived"] = false);
+                Notify("thread/unarchived", new JObject { ["threadId"] = id });
+                return new JObject { ["thread"] = _images.Present(Thread(id)) };
             case "thread/compact/start":
                 var current = Thread(id);
                 if (!Guid.TryParse((string?)current["sessionId"], out _))
@@ -171,8 +181,33 @@ internal sealed class ClaudeEngine
             case "collaborationMode/list":
             case "experimentalFeature/list":
                 return new JObject { ["data"] = new JArray(), ["nextCursor"] = null };
-            default:
+            // The Codex interface asks for these in the background. Claude Code has no counterpart.
+            case "initialized":
+            case "thread/unsubscribe":
+            case "thread/search":
+            case "thread/goal/get":
+            case "thread/goal/clear":
+            case "thread/metadata/update":
+            case "thread/memoryMode/set":
+            case "thread/backgroundTerminals/clean":
+            case "fs/readFile":
+            case "fs/watch":
+            case "fs/unwatch":
+            case "fuzzyFileSearch/sessionStart":
+            case "fuzzyFileSearch/sessionUpdate":
+            case "fuzzyFileSearch/sessionStop":
+            case "plugin/installed":
+            case "plugin/share/list":
+            case "interactive/liveSessions/list":
+            case "experimentalFeature/enablement/set":
+            case "externalAgentConfig/detect":
+            case "windowsSandbox/readiness":
+            case "remoteControl/status/read":
+            case "account/login/cancel":
                 return new JObject();
+            default:
+                // An empty success would make the interface show a change that never happened.
+                throw new NotSupportedException(ClaudeLanguage.T("unsupportedAction") + " (" + method + ")");
         }
     }
 
@@ -209,6 +244,7 @@ internal sealed class ClaudeEngine
     {
         var id = (string)thread["id"]!;
         if (_active.ContainsKey(id)) throw new InvalidOperationException(ClaudeLanguage.T("active"));
+        if ((bool?)thread["archived"] == true) _history.Update(thread, stored => stored["archived"] = false);
         if (ClaudeTurnAccess.RequestsFullAccess(args, _state) && (bool?)args["fullAccessConfirmed"] != true)
             throw new InvalidOperationException(ClaudeLanguage.T("fullAccessCancelled"));
         var input = args["input"] as JArray ?? new JArray();
