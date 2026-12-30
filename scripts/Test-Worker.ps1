@@ -1,3 +1,5 @@
+#Requires -Version 7.4
+# Run a Release build of the solution first.
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')]
@@ -131,7 +133,9 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     $state = [Newtonsoft.Json.Linq.JObject]::Parse('{}')
     $selectionType = $assembly.GetType('ClaudeVsix.Services.ClaudeModelSelection', $true)
     $catalog = [Newtonsoft.Json.Linq.JObject]::Parse('{"data":[{"model":"opus","supportedReasoningEfforts":[{"reasoningEffort":"high"},{"reasoningEffort":"max"}],"defaultReasoningEffort":"high"},{"model":"sonnet","supportedReasoningEfforts":[{"reasoningEffort":"medium"}],"defaultReasoningEffort":"medium"}]}')
-    $listModels = [Func[Threading.Tasks.Task[Newtonsoft.Json.Linq.JToken]]]{ [Threading.Tasks.Task]::FromResult[Newtonsoft.Json.Linq.JToken]($catalog) }
+    $fromResult = [Threading.Tasks.Task].GetMethod('FromResult').MakeGenericMethod([Newtonsoft.Json.Linq.JToken])
+    $models = $fromResult.Invoke($null, @(, $catalog))
+    $listModels = [Func[Threading.Tasks.Task[Newtonsoft.Json.Linq.JToken]]]{ $models }
     $selection = $selectionType.GetConstructors([Reflection.BindingFlags]'Instance,NonPublic')[0].Invoke(@($state, $store, $listModels))
     $save = $selectionType.GetMethod('SaveAsync', [Reflection.BindingFlags]'Instance,NonPublic')
     $save.Invoke($selection, @('sonnet', 'medium')).GetAwaiter().GetResult() | Out-Null
