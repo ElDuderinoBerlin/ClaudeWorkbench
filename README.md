@@ -173,6 +173,8 @@ The package check verifies the language files and tool window registrations. The
 
 After a Release build, run `node --test scripts/tests/worker.test.mjs`. It builds a simulated `claude.exe`, starts the worker with it and checks interruption, error messages and the chat history with several windows. The test uses temporary folders only and also runs in CI.
 
+Some files are copies shared with Codex Workbench. `node scripts/Test-SharedSources.mjs` reports copies that changed on one side only. Check out both repositories side by side, apply the change to both and run the script with `--update`.
+
 After a solution build, run `pwsh -NoProfile -File ./scripts/Test-SharedWorker.ps1 -Configuration Release` in PowerShell 7.4 or newer. The test runs two clients in both modes, checks their process IDs and verifies that the surviving client still receives responses when its peer disconnects. The clients request different models to detect responses that reach the wrong window. The test sends no model prompt.
 
 The VSIX is at `ClaudeVsix\bin\Release\Claude-Workbench-for-Visual-Studio-<VERSION>.vsix`. The filename includes the full build version. Press F5 to launch the debug project in the experimental Visual Studio instance.
