@@ -88,31 +88,38 @@ Analysis commands send a request when the input field is empty. If you already h
 
 ## Architecture
 
+**Settings → General → Visual Studio → Share background process across Visual Studio instances** is on by default. Turn it off and restart Visual Studio to use a dedicated worker in each instance. Restart any other open instances to apply the change there too. You can set this separately in Codex Workbench and Claude Workbench.
+
 ```mermaid
 flowchart LR
-    Host["Visual Studio · VSSDK · .NET Framework 4.7.2"]
-    Browser["WebView2 · Chat and settings"]
-    Engine["ClaudeWorker.exe · .NET 11 · app-server"]
-    Claude["Claude Code · print · stream-json"]
-    Snapshot["ClaudeWorker.exe · Git snapshots"]
-    FollowUp["ClaudeWorker.exe · follow-up-suggestion"]
-    Host <-->|WebView2| Browser
-    Host <-->|JSON-RPC over stdin and stdout| Engine
-    Engine <-->|Standard streams| Claude
-    Host --> Snapshot
-    Host --> FollowUp
-    FollowUp --> Claude
+    A["Visual Studio A · WebView2 and VSIX"]
+    B["Visual Studio B · WebView2 and VSIX"]
+    Worker["ClaudeWorker.exe · shared .NET 11 worker"]
+    A <-->|Named pipe A| Worker
+    B <-->|Named pipe B| Worker
+    Worker <-->|Streaming JSON| CLI1["Claude Code · chat A"]
+    Worker <-->|Streaming JSON| CLI2["Claude Code · chat B"]
+    Worker --> Suggestion["Isolated Claude CLI suggestion"]
+    A --> Snapshot["Temporary Git snapshot worker"]
 ```
 
-The VSIX host manages WebView2, IDE context, and the native inline diff view. It starts the bundled, self-contained .NET 11 worker. The worker translates chat requests into Claude Code CLI calls, streams text chunks back as events, and uses the Claude session ID for follow-up messages. When stdin closes, the worker cancels active requests and terminates the CLI process tree.
+Each Visual Studio process keeps its own editor context, chat view, approval dialogs and native diff view. The first compatible instance starts a self-contained .NET 11 worker on Windows x64. Each instance connects over a separate named pipe restricted to the current Windows user. Different Windows sessions, elevation levels, installation paths and CLI environments can result in separate workers.
 
-For requests with write access, the host starts a separate worker that compares the Git working tree before and after the request using a temporary index and object store. The native comparison window supports **Keep**, **Keep All**, **Undo**, and **Redo**. Optional AI-generated follow-up suggestions run in another isolated worker.
+### Claude Code sessions
+
+The worker gives each connection a separate chat engine and streams requests and responses through Claude Code using `stream-json`. Concurrent chats can use different CLI processes. Each connection keeps at most one idle CLI process for two minutes. A follow-up can reuse it only for the same chat, session ID, working directory, executable and launch options. Changing the model, reasoning level or permissions starts a new process with the updated options. When a saved Claude session ID is available, the new process can resume the conversation.
+
+Stopping a request discards that chat's CLI process. AI follow-up suggestions run separately from the chat. Requests with write access use a separate short-lived Git worker to compare the worktree before and after the request with a temporary index and object store. The native comparison window supports **Keep**, **Keep All**, **Undo**, and **Redo**.
+
+### Lifetime and recovery
+
+Closing one instance disconnects its pipe. Other windows can continue working. The worker exits 60 seconds after the last client disconnects. If the worker exits unexpectedly, the next request reconnects. Interrupted requests are never resubmitted automatically. To verify sharing, open **View → Claude Runtime Diagnostics** in two instances and compare their worker process IDs.
 
 ## Usage limits
 
 The outer orange ring shows usage against the five-hour limit. The inner blue ring shows weekly usage. Hover over the indicator or focus it with the keyboard to see both percentages, local reset times and time remaining. Click it to see the full usage details and the last update. A dismissible warning appears above the input field when Claude Code reports a warning or usage reaches 90%.
 
-While signed in, Claude Workbench checks the five-hour and weekly limits in the background every five minutes using Claude Code's `get_usage` control request. It also updates the display from `rate_limit_event` events during chat requests. Background checks send no chat message. The last reported values remain visible until the corresponding time window expires. A dash indicates missing data. Opening the usage panel sends no model request. [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/python)
+Signed-in instances coordinate their checks using a shared local timestamp and reuse the latest saved quota snapshot. Claude Workbench checks the five-hour and weekly limits in the background every five minutes using Claude Code's `get_usage` control request. It also updates the display from `rate_limit_event` events during chat requests. Background checks send no chat message. The last reported values remain visible until the corresponding time window expires. A dash indicates missing data. Opening the usage panel sends no model request. [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/python)
 
 ## Settings
 
@@ -130,7 +137,7 @@ While signed in, Claude Workbench checks the five-hour and weekly limits in the 
 | Claude Code CLI | Detect the executable automatically or specify the full path to `claude.exe`. |
 | Language | **General → Language** controls the chat, settings, usage panel, menus, and dialogs. Choose German, English, Spanish, French, or Portuguese (Brazil). Automatic selection follows the IDE language and falls back to English. |
 | Open Claude Workbench on startup | Show the last chat when a solution loads. Enabled by default. |
-| Visual Studio | Configure tooltips, follow-up suggestions, optional AI-generated suggestions, and diagnostic logging. |
+| Visual Studio | Configure background process sharing, tooltips, follow-up suggestions, optional AI-generated suggestions, and diagnostic logging. |
 
 Claude Workbench saves the last model and reasoning effort selected in the chat or settings together. Both are restored when Visual Studio starts again. Changing either takes effect on the next request. Claude Workbench passes the selection to the CLI with `--model` and `--effort`. For an existing session, it also passes `--resume`. The current request keeps its original settings.
 
@@ -163,6 +170,8 @@ dotnet run --file scripts/Test-Quota.cs -c Release
 ```
 
 The package check verifies the language files and tool window registrations. The worker tests cover sign-in, model availability, reasoning levels, session arguments, and translation coverage. To check the interface, select each of the five languages under **General → Language**. After each switch, check the labels in the chat, settings, and usage panel. Then open an older chat and restart Visual Studio with a solution. That chat should reappear.
+
+After a solution build, run `pwsh -NoProfile -File ./scripts/Test-SharedWorker.ps1 -Configuration Release` in PowerShell 7.4 or newer. The test runs two clients in both modes, checks their process IDs and verifies that the surviving client still receives responses when its peer disconnects. The clients request different models to detect responses that reach the wrong window. The test sends no model prompt.
 
 The VSIX is at `ClaudeVsix\bin\Release\Claude-Workbench-for-Visual-Studio-<VERSION>.vsix`. The filename includes the full build version. Press F5 to launch the debug project in the experimental Visual Studio instance.
 
