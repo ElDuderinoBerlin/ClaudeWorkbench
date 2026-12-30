@@ -155,6 +155,17 @@ public sealed partial class ChatControl : Grid, IDisposable
         }
     }
 
+    internal async Task AttachDocumentAsync(string path, CancellationToken cancellation)
+    {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(cancellation);
+        await ExecuteWhenComposerReadyAsync("""
+            [...document.querySelectorAll('[data-codex-composer="true"][contenteditable="true"]')]
+                .some(editor => editor.getClientRects().length > 0)
+            """, cancellation);
+        if (!AttachDroppedPaths(new[] { path }))
+            throw new InvalidOperationException(ClaudeLanguage.T("chooseFile"));
+    }
+
     internal async Task AppendPromptAsync(string text, bool submit, CancellationToken cancellation)
     {
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(cancellation);
@@ -182,10 +193,16 @@ public sealed partial class ChatControl : Grid, IDisposable
                 return true;
             })
             """ + "(" + JsonConvert.SerializeObject(text) + "," + (submit ? "true" : "false") + ")";
+        await ExecuteWhenComposerReadyAsync(script, cancellation);
+    }
+
+    private async Task ExecuteWhenComposerReadyAsync(string script, CancellationToken cancellation)
+    {
         for (var attempt = 0; attempt < 150 && !_disposed; attempt++)
         {
             cancellation.ThrowIfCancellationRequested();
-            if (_browser.CoreWebView2 is { } core && await core.ExecuteScriptAsync(script) == "true") return;
+            if (_browser.CoreWebView2 is { } core && IsShell(core.Source) &&
+                await core.ExecuteScriptAsync(script) == "true" && core == _browser.CoreWebView2) return;
             await Task.Delay(100, cancellation);
         }
         throw new InvalidOperationException(ClaudeLanguage.T("input"));

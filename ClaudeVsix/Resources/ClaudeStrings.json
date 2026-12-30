@@ -68,6 +68,7 @@
   "inline": ["Im Chat", "In chat", "En el chat", "Dans le chat", "No chat"],
   "detached": ["Separates Fenster", "Separate window", "Ventana independiente", "Fenêtre séparée", "Janela separada"],
   "InlineEdit": ["Mit Claude inline bearbeiten…", "Edit with Claude Inline…", "Editar con Claude en línea…", "Modifier avec Claude dans l’éditeur…", "Editar com Claude no editor…"],
+  "AttachDocumentTab": ["Datei an Claude anhängen", "Attach File to Claude", "Adjuntar archivo a Claude", "Joindre le fichier à Claude", "Anexar arquivo ao Claude"],
   "AddSelection": ["Auswahl zu Claude hinzufügen", "Add Selection to Claude", "Añadir selección a Claude", "Ajouter la sélection à Claude", "Adicionar seleção ao Claude"],
   "Add": ["Zu Claude hinzufügen", "Add to Claude", "Añadir a Claude", "Ajouter à Claude", "Adicionar ao Claude"],
   "Explain": ["Erklären", "Explain", "Explicar", "Expliquer", "Explicar"],
