@@ -27,6 +27,8 @@ Claude Workbench checks your sign-in status with `claude auth status --json`. If
 
 Claude Workbench restores the last chat for the current solution or folder. When you switch solutions, the chat follows the new workspace. If its last chat is missing, the extension opens the most recent chat in that workspace. If the workspace has no history, it starts a new chat. Older chats are matched by working directory. Restoring a chat sends no request to Claude. Your next message uses the session's working directory and resumes the Claude Code session if a session ID is available.
 
+While Claude works, the chat shows the latest message. Expand the work section to review earlier progress updates. The chat history keeps the full final answer.
+
 To stop the window from opening automatically when you load a solution, turn off **General → Claude Code → Open Claude Workbench on startup**. Opening the window manually still restores your last chat.
 
 ## Chat commands
@@ -169,7 +171,7 @@ dotnet run --file scripts/Test-Quota.cs -c Release
 
 The package check verifies the language files and tool window registrations. The worker tests cover sign-in, model availability, reasoning levels, session arguments, and translation coverage. To check the interface, select each of the five languages under **General → Language**. After each switch, check the labels in the chat, settings, and usage panel. Then open an older chat and restart Visual Studio with a solution. That chat should reappear.
 
-After a Release build, run `node --test scripts/tests/worker.test.mjs`. It builds a simulated `claude.exe`, starts the worker with it and checks interruption, error messages and the chat history with several windows. The test uses temporary folders only and also runs in CI.
+After a Release build, run `node --test scripts/tests/worker.test.mjs`. It builds a simulated `claude.exe`, starts the worker with it and checks streamed progress, long answers, interruption, error messages and the chat history with several windows. The test uses temporary folders only and also runs in CI.
 
 Some files are copies shared with Codex Workbench. `node scripts/Test-SharedSources.mjs` reports copies that changed on one side only. Check out both repositories side by side, apply the change to both and run the script with `--update`.
 

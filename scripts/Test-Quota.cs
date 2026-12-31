@@ -18,7 +18,7 @@ var client = Type.GetType("ClaudeWorker.ClaudeClient, ClaudeWorker", throwOnErro
 var method = client.GetMethod("ReadEventsAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
 var received = new List<JObject>();
 Guid? started = null;
-var task = (Task)method.Invoke(null, [new StringReader(events), new Progress<string>(), (Action<JObject>)received.Add,
+var task = (Task)method.Invoke(null, [new StringReader(events), null, (Action<JObject>)received.Add,
     (Action<Guid>)(session => started = session)])!;
 await task;
 if (started != Guid.Parse("53d6720f-a0b8-48a0-964b-d900ccacf08d")) throw new Exception("Missing active session");

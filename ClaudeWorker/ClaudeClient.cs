@@ -4,6 +4,8 @@ using Newtonsoft.Json.Linq;
 
 namespace ClaudeWorker;
 
+internal delegate void ClaudeTextHandler(string text, bool startsMessage);
+
 internal static class ClaudeClient
 {
     private static readonly UTF8Encoding Utf8 = new(false);
@@ -62,7 +64,7 @@ internal static class ClaudeClient
 
     public static async Task<ClaudeReply> SendAsync(
         string directory, string prompt, string model, bool allowEdits, Guid? session,
-        IProgress<string> progress, CancellationToken cancellation, JObject settings, bool suggestion = false,
+        ClaudeTextHandler? progress, CancellationToken cancellation, JObject settings, bool suggestion = false,
         Action<JObject>? onQuota = null, bool inlineEdit = false, JArray? attachments = null, bool fullAccess = false,
         Action<Guid>? onSession = null, ClaudeSessionPool? pool = null, string? threadId = null)
     {
@@ -161,13 +163,15 @@ internal static class ClaudeClient
         return message.ToString(Newtonsoft.Json.Formatting.None) + "\n";
     }
 
-    internal static Task<ClaudeReply?> ReadEventsAsync(TextReader output, IProgress<string> progress, Action<JObject>? onQuota, Action<Guid>? onSession)
+    internal static Task<ClaudeReply?> ReadEventsAsync(TextReader output, ClaudeTextHandler? progress, Action<JObject>? onQuota, Action<Guid>? onSession)
         => ReadResultAsync(output, progress, onQuota, onSession, false);
 
-    internal static async Task<ClaudeReply?> ReadResultAsync(TextReader output, IProgress<string> progress,
+    internal static async Task<ClaudeReply?> ReadResultAsync(TextReader output, ClaudeTextHandler? progress,
         Action<JObject>? onQuota, Action<Guid>? onSession, bool streamingInput)
     {
         ClaudeReply? reply = null;
+        var startsMessage = true;
+        var newParagraph = false;
         while (await output.ReadLineAsync().ConfigureAwait(false) is { } line)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
@@ -184,11 +188,25 @@ internal static class ClaudeClient
                         if (quota.HasValues) onQuota(quota);
                     }
                     break;
-                case "stream_event":
-                    var delta = message["event"]?["delta"];
-                    if ((string?)delta?["type"] == "text_delta" && (string?)delta?["text"] is { } text)
+                case "stream_event" when progress != null && (string?)message["parent_tool_use_id"] == null:
+                    // A single CLI request can contain many assistant messages separated by tool calls.
+                    var part = message["event"];
+                    var block = (string?)part?["content_block"]?["type"];
+                    if ((string?)part?["type"] is "message_start" or "message_stop" || block is "tool_use" or "server_tool_use")
                     {
-                        progress.Report(text);
+                        startsMessage = true;
+                        newParagraph = false;
+                    }
+                    else if (block == "text")
+                    {
+                        newParagraph = !startsMessage;
+                    }
+                    else if ((string?)part?["delta"]?["type"] == "text_delta" &&
+                             (string?)part["delta"]?["text"] is { Length: > 0 } text)
+                    {
+                        progress(newParagraph ? "\n\n" + text : text, startsMessage);
+                        startsMessage = false;
+                        newParagraph = false;
                     }
                     break;
                 case "result":

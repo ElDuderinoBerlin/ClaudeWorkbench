@@ -1,3 +1,4 @@
+using System.Text;
 using ClaudeWorkbench;
 using Newtonsoft.Json.Linq;
 
@@ -306,7 +307,12 @@ internal sealed class ClaudeEngine
         await Task.Yield();
         var id = (string)thread["id"]!;
         var turnId = (string)turn["id"]!;
-        var assistant = new JObject { ["id"] = Id(), ["type"] = "agentMessage", ["text"] = "" };
+        static JObject NewMessage() => new()
+        {
+            ["id"] = Id(), ["type"] = "agentMessage", ["phase"] = "final_answer", ["text"] = ""
+        };
+        var assistant = NewMessage();
+        var streamed = new StringBuilder();
         var mode = args["collaborationMode"] as JObject;
         var model = (string?)args["model"] ?? (string?)mode?["settings"]?["model"] ?? (string?)settings["claude-model"] ?? "sonnet";
         if (((string?)args["effort"] ?? (string?)mode?["settings"]?["reasoning_effort"]) is { } level)
@@ -317,14 +323,35 @@ internal sealed class ClaudeEngine
         var writable = ClaudeTurnAccess.CanEdit(args, settings);
         var fullAccess = ClaudeTurnAccess.RequestsFullAccess(args, settings) && (bool?)args["fullAccessConfirmed"] == true;
         Notify("turn/started", new JObject { ["threadId"] = id, ["turn"] = Present(turn) });
-        Notify("item/started", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
-        var progress = new TextProgress(text => Notify("item/agentMessage/delta", new JObject
+        void SendItem(string method) => Notify(method, new JObject
         {
-            ["threadId"] = id, ["turnId"] = turnId, ["itemId"] = assistant["id"], ["delta"] = text
-        }));
+            ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant.DeepClone()
+        });
+
+        void StreamText(string text, bool startsMessage)
+        {
+            // The latest message occupies the answer slot until another message follows.
+            // Earlier steps belong in the webview's collapsible work section, never in history.
+            if (startsMessage && streamed.Length > 0)
+            {
+                assistant["phase"] = "commentary";
+                assistant["text"] = streamed.ToString();
+                SendItem("item/completed");
+                streamed.Clear();
+                assistant = NewMessage();
+                SendItem("item/started");
+            }
+            streamed.Append(text);
+            Notify("item/agentMessage/delta", new JObject
+            {
+                ["threadId"] = id, ["turnId"] = turnId, ["itemId"] = assistant["id"], ["delta"] = text
+            });
+        }
+
+        SendItem("item/started");
         try
         {
-            var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, progress, cancel.Token, settings,
+            var reply = await Task.Run(() => ClaudeClient.SendAsync(directory, prompt, model, writable, session, StreamText, cancel.Token, settings,
                 onQuota: ObserveQuota, attachments: args["attachmentData"] as JArray, fullAccess: fullAccess, pool: Pool, threadId: id,
                 onSession: activeSession =>
                 {
@@ -374,7 +401,7 @@ internal sealed class ClaudeEngine
                 // Store first. Another window may read the chat as soon as the turn is reported.
                 Save(thread, turn);
                 _runningTurns.Remove(turnId);
-                Notify("item/completed", new JObject { ["threadId"] = id, ["turnId"] = turnId, ["item"] = assistant });
+                SendItem("item/completed");
                 Notify("turn/completed", new JObject { ["threadId"] = id, ["turn"] = Present(turn) });
             }
         }
@@ -405,11 +432,6 @@ internal sealed class ClaudeEngine
     {
         ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = args
     });
-
-    private sealed class TextProgress(Action<string> report) : IProgress<string>
-    {
-        public void Report(string text) => report(text);
-    }
 
     public async Task ShutdownAsync()
     {

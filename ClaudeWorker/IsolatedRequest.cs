@@ -33,7 +33,7 @@ internal static class IsolatedRequest
         var model = (string?)context["model"] ?? (string?)settings["claude-model"] ?? "sonnet";
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(inlineEdit ? 120 : 25));
         var task = ClaudeClient.SendAsync((string?)request["cwd"] ?? Environment.CurrentDirectory, prompt, model, false, null,
-            new Progress<string>(), cancel.Token, settings, suggestion: true, inlineEdit: inlineEdit);
+            null, cancel.Token, settings, suggestion: true, inlineEdit: inlineEdit);
         var disconnected = Task.Run(async () => await input.ReadLineAsync(cancel.Token));
         if (await Task.WhenAny(task, disconnected) == disconnected) cancel.Cancel();
         try

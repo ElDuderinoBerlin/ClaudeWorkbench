@@ -108,6 +108,73 @@ class Host {
 
 const texts = chat => chat.turns.map(turn => turn.items[0].content[0].text);
 
+test('Tool progress stays separate from the live answer and restored chat in both modes', async t => {
+    const host = new Host(t);
+    const events = [];
+    const emit = (type, fields = {}, parent = null) =>
+        events.push({ type: 'stream_event', parent_tool_use_id: parent, event: { type, ...fields } });
+    const text = (value, parent) => emit('content_block_delta', { delta: { type: 'text_delta', text: value } }, parent);
+    const updates = Array.from({ length: 32 }, (_, i) => 'Step ' + i + '.');
+    for (const update of updates) {
+        emit('message_start');
+        emit('content_block_start', { content_block: { type: 'text' } });
+        text(update.slice(0, 3));
+        text(update.slice(3));
+        emit('content_block_stop');
+        emit('content_block_start', { content_block: { type: 'tool_use' } });
+        emit('content_block_delta', { delta: { type: 'input_json_delta', partial_json: '{}' } });
+        emit('content_block_stop');
+        emit('message_stop');
+    }
+    emit('message_start');
+    emit('content_block_delta', { delta: { type: 'thinking_delta', thinking: 'hidden' } });
+    text('## Result');
+    emit('content_block_stop');
+    emit('content_block_start', { content_block: { type: 'text' } });
+    const body = 'A long paragraph with **Markdown**.\n'.repeat(500);
+    text(body.slice(0, 18));
+    emit('message_start', {}, 'child');
+    text('nested tool output', 'child');
+    emit('message_stop', {}, 'child');
+    text(body.slice(18));
+    emit('message_stop');
+    const result = '## Result\n\n' + body;
+    host.configure({ events, result });
+
+    for (const shared of [true, false]) {
+        if (!shared) { host.kill(); host.start(false); }
+        const client = await host.connect();
+        const chat = await client.newChat();
+        const turn = await client.send(chat, 'go');
+        assert.equal(turn.status, 'completed', turn.error?.message);
+        const live = new Map();
+        const finished = [];
+        for (const { method, params } of client.notes) {
+            if (params.turnId !== turn.id) continue;
+            if (method === 'item/started') {
+                // The webview folds earlier steps only when the current message has this phase.
+                assert.equal(params.item.phase, 'final_answer');
+                assert.equal(finished.length, live.size);
+                live.set(params.item.id, params.item.text);
+            }
+            if (method === 'item/agentMessage/delta') {
+                assert.ok(live.has(params.itemId));
+                live.set(params.itemId, live.get(params.itemId) + params.delta);
+            }
+            if (method === 'item/completed') finished.push(params.item);
+        }
+        assert.equal(live.size, updates.length + 1);
+        assert.deepEqual([...live.values()], [...updates, result]);
+        assert.deepEqual(finished.map(item => item.id), [...live.keys()]);
+        assert.deepEqual(finished.slice(0, -1).map(item => item.text), updates);
+        assert.ok(finished.slice(0, -1).every(item => item.phase === 'commentary'));
+        assert.equal(finished.at(-1).phase, 'final_answer');
+        for (const saved of [turn, (await client.read(chat)).turns[0]]) {
+            assert.deepEqual(saved.items.filter(item => item.type === 'agentMessage').map(item => item.text), [result]);
+        }
+    }
+});
+
 test('A failing CLI reports its own message in both modes', async t => {
     const host = new Host(t);
     host.configure({ error: 'Error: OAuth token revoked. Run claude auth login' });

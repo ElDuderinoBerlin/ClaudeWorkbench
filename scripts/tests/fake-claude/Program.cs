@@ -27,6 +27,12 @@ var resume = Array.IndexOf(args, "--resume");
 var session = resume >= 0 ? args[resume + 1] : Guid.NewGuid().ToString("D");
 while (Console.ReadLine() is { } line)
 {
+    if (fixture["events"] is JsonArray events)
+    {
+        foreach (var entry in events) Send(entry!);
+        Send(new { type = "result", subtype = "success", is_error = false, session_id = session, result = (string)fixture["result"]! });
+        continue;
+    }
     var message = JsonNode.Parse(line)!;
     if ((string?)message["type"] == "control_request")
     {

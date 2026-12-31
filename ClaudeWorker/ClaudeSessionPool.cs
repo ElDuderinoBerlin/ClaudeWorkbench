@@ -39,7 +39,7 @@ internal sealed class ClaudeSessionPool : IDisposable
     }
 
     internal async Task<ClaudeReply> SendAsync(string thread, Guid? sessionId, ProcessStartInfo start,
-        string json, IProgress<string> progress, Action<JObject>? onQuota, Action<Guid>? onSession,
+        string json, ClaudeTextHandler? progress, Action<JObject>? onQuota, Action<Guid>? onSession,
         CancellationToken cancellation)
     {
         // --resume is needed only for a newly launched CLI.
