@@ -26,6 +26,11 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Workbench.Resources.targets" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Compile Include="..\ClaudeVsix\Services\ResourceSettings.cs" Link="ResourceSettings.cs" />
+  </ItemGroup>
+
   <Target Name="PublishDotnetNotices" AfterTargets="Publish">
     <ItemGroup>
       <_DotnetLicense Include="%(ResolvedRuntimePack.PackageDirectory)\LICENSE.TXT"
