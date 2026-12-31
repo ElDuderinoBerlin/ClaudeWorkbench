@@ -395,7 +395,7 @@ internal sealed class WebViewBridge : IDisposable
         }
         else
         {
-            _post(new JObject { ["type"] = "mcp-response", ["hostId"] = "local", ["message"] = response, ["response"] = response.DeepClone() });
+            _post(new JObject { ["type"] = "mcp-response", ["hostId"] = "local", ["message"] = response });
         }
     }
 
