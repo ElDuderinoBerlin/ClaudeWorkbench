@@ -6,6 +6,10 @@ const assets = new URL('../ClaudeVsix/UI/Webview/webview/assets/', import.meta.u
 const composer = readFileSync(new URL('composer-B3BCMq_W.js', assets), 'utf8');
 
 function checkLiveStatus() {
+    const shell = readFileSync(new URL('../ClaudeVsix/Services/WebViewShell.cs', import.meta.url), 'utf8');
+    assert.ok(shell.includes('claude-working 1s steps(12, end) infinite'));
+    assert.ok(shell.includes('animation-timing-function: steps(24, end)'));
+    assert.ok(shell.includes('prefers-reduced-motion: reduce'));
     const source = file => readFileSync(new URL(file, assets), 'utf8');
     const view = source('local-conversation-thread-WLjaXjZ7.js');
     const manager = source('app-server-manager-signals-B8yJv95l.js');

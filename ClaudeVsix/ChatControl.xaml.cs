@@ -138,7 +138,7 @@ public sealed partial class ChatControl : Grid, IDisposable
             await browser.EnsureCoreWebView2Async(environment);
             if (_disposed || browser != _browser) return;
             _nativeHandle = browser.Handle;
-            _dropTargets = new ClaudeBrowserDropTargets(_nativeHandle, CanAcceptNativeDrop, HandleNativeDrop, SetDropHint);
+            _dropTargets = new ClaudeBrowserDropTargets(_nativeHandle, CanAcceptNativeDrop, HandleNativeDrop, SetDropHint, browser);
 
             var core = browser.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;

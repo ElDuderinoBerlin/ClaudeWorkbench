@@ -34,13 +34,17 @@ internal static class WebViewShell
             border-right-color: #d97757;
             border-radius: 50%;
             pointer-events: none;
-            animation: claude-working 1s linear infinite;
+            animation: claude-working 1s steps(12, end) infinite;
         }
         @keyframes claude-working {
             to { transform: rotate(360deg); }
         }
         @media (prefers-reduced-motion: reduce) {
             #root button[data-claude-running]::after { animation: none; }
+        }
+        /* Keep progress legible without repainting at the monitor refresh rate. */
+        #root .loading-shimmer-pure-text, #root .loading-shimmer {
+            animation-timing-function: steps(24, end);
         }
         #root [data-composer-attachments-row] {
             overflow-x: hidden;
