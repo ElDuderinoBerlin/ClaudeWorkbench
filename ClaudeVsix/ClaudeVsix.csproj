@@ -64,10 +64,14 @@
     <ItemGroup>
       <VSIXSourceItem Include="$(WorkerOutput)\Workbench.Resources.targets" TargetPath="claude-worker\Workbench.Resources.targets" />
       <VSIXSourceItem Include="$(WorkerOutput)\Workbench.Tasks.dll" TargetPath="claude-worker\Workbench.Tasks.dll" />
+      <VSIXSourceItem Include="$(WorkerOutput)\test-runner\dotnet\dotnet.exe" TargetPath="claude-worker\test-runner\dotnet\dotnet.exe" />
+      <VSIXSourceItem Include="$(WorkerOutput)\test-runner\vstest\vstest.console.exe" TargetPath="claude-worker\test-runner\vstest\vstest.console.exe" />
       <VSIXSourceItem Include="$(WorkerOutput)\ClaudeWorker.exe" TargetPath="claude-worker\ClaudeWorker.exe" />
       <VSIXSourceItem Include="$(WorkerOutput)\DOTNET-LICENSE.txt" TargetPath="claude-worker\DOTNET-LICENSE.txt" />
       <VSIXSourceItem Include="$(WorkerOutput)\DOTNET-THIRD-PARTY-NOTICES.txt" TargetPath="claude-worker\DOTNET-THIRD-PARTY-NOTICES.txt" />
     </ItemGroup>
+    <Copy SourceFiles="$(WorkerOutput)\test-runner\dotnet\dotnet.exe" DestinationFolder="$(OutputPath)claude-worker\test-runner\dotnet" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(WorkerOutput)\test-runner\vstest\vstest.console.exe" DestinationFolder="$(OutputPath)claude-worker\test-runner\vstest" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(WorkerOutput)\ClaudeWorker.exe;$(WorkerOutput)\Workbench.Resources.targets;$(WorkerOutput)\Workbench.Tasks.dll" DestinationFolder="$(OutputPath)claude-worker" SkipUnchangedFiles="true" />
   </Target>
 
