@@ -200,6 +200,10 @@ internal sealed class WebViewBridge : IDisposable
             case "claude-quota-open":
                 Process.Start(new ProcessStartInfo("https://claude.ai/settings/usage") { UseShellExecute = true });
                 break;
+            case "workbench-resource-request":
+                _post(await ResourceMonitor.ReadAsync());
+                break;
+
             case "resource-settings-request":
             case "resource-settings-set":
                 _post(ResourceSettingsMessage.Handle(message));
