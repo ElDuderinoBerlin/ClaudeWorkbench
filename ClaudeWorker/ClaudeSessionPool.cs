@@ -39,7 +39,7 @@ internal sealed class ClaudeSessionPool : IDisposable
     }
 
     internal async Task<ClaudeReply> SendAsync(string thread, Guid? sessionId, ProcessStartInfo start,
-        string json, ClaudeTextHandler? progress, Action<JObject>? onQuota, Action<Guid>? onSession,
+        Guid requestId, string json, ClaudeTextHandler? progress, Action<JObject>? onQuota, Action<Guid>? onSession,
         CancellationToken cancellation)
     {
         // --resume is needed only for a newly launched CLI.
@@ -85,7 +85,7 @@ internal sealed class ClaudeSessionPool : IDisposable
                     await child.StandardInput.BaseStream.FlushAsync(cancellation);
                 }
                 catch (IOException) { } // The CLI ended before reading the message. Its output explains why.
-                reply = await ClaudeClient.ReadResultAsync(child.StandardOutput, progress, onQuota, onSession, true)
+                reply = await ClaudeClient.ReadResultAsync(child.StandardOutput, progress, onQuota, onSession, requestId)
                     ?? throw new InvalidOperationException(await errors.DescribeExitAsync(child));
             }
             cancellation.ThrowIfCancellationRequested();

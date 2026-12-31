@@ -119,7 +119,7 @@ const string data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mN
 var images = new JArray(new JObject { ["type"] = "image", ["url"] = "data:image/png;base64," + data });
 foreach (var prompt in new[] { "", "Describe the image" })
 {
-    var json = (string)attachmentMessage.Invoke(null, [prompt, images])!;
+    var json = (string)attachmentMessage.Invoke(null, [prompt, images, null])!;
     var message = JObject.Parse(json);
     var content = (JArray)message["message"]!["content"]!;
     if (!json.EndsWith("\n") || (string?)message["type"] != "user" || (string?)message["message"]?["role"] != "user"
@@ -128,7 +128,7 @@ foreach (var prompt in new[] { "", "Describe the image" })
         throw new Exception("Incorrect Claude image message");
 }
 var pdf = new JObject { ["type"] = "document", ["title"] = "Report.pdf", ["url"] = "data:application/pdf;base64,JVBERi0xLjQ=" };
-var mixed = JObject.Parse((string)attachmentMessage.Invoke(null, ["Review", new JArray(pdf, images[0])])!);
+var mixed = JObject.Parse((string)attachmentMessage.Invoke(null, ["Review", new JArray(pdf, images[0]), null])!);
 var blocks = (JArray)mixed["message"]!["content"]!;
 if (blocks.Count != 3 || (string?)blocks[1]["type"] != "document" || (string?)blocks[1]["title"] != "Report.pdf"
     || (string?)blocks[1]["source"]?["media_type"] != "application/pdf" || (string?)blocks[1]["source"]?["data"] != "JVBERi0xLjQ="

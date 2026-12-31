@@ -81,7 +81,8 @@ internal static class ClaudeClient
         if (pool != null && threadId != null && !suggestion && !inlineEdit)
         {
             start.Arguments += " --input-format stream-json";
-            return await pool.SendAsync(threadId, session, start, BuildAttachmentMessage(prompt, attachments ?? new JArray()),
+            var requestId = Guid.NewGuid();
+            return await pool.SendAsync(threadId, session, start, requestId, BuildAttachmentMessage(prompt, attachments ?? new JArray(), requestId),
                 progress, onQuota, onSession, cancellation).ConfigureAwait(false);
         }
 
@@ -111,6 +112,8 @@ internal static class ClaudeClient
             var stderr = await errors.ConfigureAwait(false);
             await process.WaitForExitAsync(cancellation).ConfigureAwait(false);
             cancellation.ThrowIfCancellationRequested();
+            if (reply == null && process.ExitCode == 0 && string.IsNullOrWhiteSpace(stderr))
+                throw new InvalidDataException(ClaudeLanguage.T("incomplete"));
             if (reply == null || process.ExitCode != 0)
             {
                 throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderr)
@@ -126,7 +129,7 @@ internal static class ClaudeClient
         }
     }
 
-    internal static string BuildAttachmentMessage(string prompt, JArray attachments)
+    internal static string BuildAttachmentMessage(string prompt, JArray attachments, Guid? requestId = null)
     {
         var content = new JArray();
         if (prompt.Length > 0) content.Add(new JObject { ["type"] = "text", ["text"] = prompt });
@@ -160,22 +163,47 @@ internal static class ClaudeClient
         {
             ["type"] = "user", ["message"] = new JObject { ["role"] = "user", ["content"] = content }
         };
+        if (requestId.HasValue) message["uuid"] = requestId.Value.ToString("D");
         return message.ToString(Newtonsoft.Json.Formatting.None) + "\n";
     }
 
     internal static Task<ClaudeReply?> ReadEventsAsync(TextReader output, ClaudeTextHandler? progress, Action<JObject>? onQuota, Action<Guid>? onSession)
-        => ReadResultAsync(output, progress, onQuota, onSession, false);
+        => ReadResultAsync(output, progress, onQuota, onSession, null);
+
+    // Background task notifications on resume can produce results of their own.
+    // The result's top-level uuid identifies the event, not the user message.
+    private static bool? IsForRequest(JObject message, Guid requestId)
+    {
+        bool Matches(JToken? value) => Guid.TryParse((string?)value, out var id) && id == requestId;
+        if (Matches(message["user_message_uuid"])) return true;
+        if (message["user_message_uuids"] is JArray ids && ids.Any(Matches)) return true;
+        if (message["user_message_uuid"]?.Type == JTokenType.String ||
+            message["user_message_uuids"] is JArray { Count: > 0 }) return false;
+        return null; // Older CLI versions omit correlation fields.
+    }
 
     internal static async Task<ClaudeReply?> ReadResultAsync(TextReader output, ClaudeTextHandler? progress,
-        Action<JObject>? onQuota, Action<Guid>? onSession, bool streamingInput)
+        Action<JObject>? onQuota, Action<Guid>? onSession, Guid? requestId)
     {
         ClaudeReply? reply = null;
+        var awaitingInput = false;
         var startsMessage = true;
         var newParagraph = false;
-        while (await output.ReadLineAsync().ConfigureAwait(false) is { } line)
+        while (true)
         {
+            // A legacy CLI can remain open after an empty result. Bound only this
+            // ambiguous gap, never a normal model response or a long tool call.
+            var read = output.ReadLineAsync();
+            string? line;
+            try
+            {
+                line = awaitingInput ? await read.WaitAsync(TimeSpan.FromSeconds(30)) : await read;
+            }
+            catch (TimeoutException) { throw new InvalidDataException(ClaudeLanguage.T("incomplete")); }
+            if (line == null) break;
             if (string.IsNullOrWhiteSpace(line)) continue;
             var message = JObject.Parse(line);
+            if ((string?)message["type"] is "stream_event" or "assistant" or "user") awaitingInput = false;
             switch ((string?)message["type"])
             {
                 case "system" when (string?)message["subtype"] == "init":
@@ -210,11 +238,26 @@ internal static class ClaudeClient
                     }
                     break;
                 case "result":
+                    var matches = requestId.HasValue ? IsForRequest(message, requestId.Value) : null;
+                    if (matches == false) continue;
+                    // Current CLIs can also tag internal notifications with an empty list.
+                    if (requestId.HasValue && matches == null && message["user_message_uuids"] is JArray { Count: 0 }
+                        && (string?)message["subtype"] == "success")
+                    {
+                        awaitingInput = true;
+                        continue;
+                    }
                     var result = (string?)message["result"];
                     if ((bool?)message["is_error"] == true || (string?)message["subtype"] != "success")
                     {
-                        var reason = result ?? message["errors"]?.FirstOrDefault()?.ToString();
+                        var reason = string.IsNullOrWhiteSpace(result) ? message["errors"]?.FirstOrDefault()?.ToString() : result;
                         throw new InvalidOperationException(reason ?? ClaudeLanguage.T("failed"));
+                    }
+                    if (string.IsNullOrWhiteSpace(result) && message["structured_output"]?["replacement"]?.Type != JTokenType.String)
+                    {
+                        if (matches == true) throw new InvalidDataException(ClaudeLanguage.T("incomplete"));
+                        awaitingInput = requestId.HasValue;
+                        continue;
                     }
                     if (!Guid.TryParse((string?)message["session_id"], out var id) || result == null)
                     {
@@ -225,11 +268,12 @@ internal static class ClaudeClient
                         Replacement = message["structured_output"] is JObject structured && structured["replacement"]?.Type == JTokenType.String
                             ? (string?)structured["replacement"] : null
                     };
-                    if (streamingInput) return reply;
+                    if (requestId.HasValue) return reply;
                     break;
             }
         }
 
+        if (awaitingInput) throw new InvalidDataException(ClaudeLanguage.T("incomplete"));
         return reply;
     }
 

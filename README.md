@@ -111,6 +111,8 @@ Each Visual Studio process keeps its own editor context, chat view, approval dia
 
 The worker gives each connection a separate chat engine and streams requests and responses through Claude Code using `stream-json`. Concurrent chats can use different CLI processes. Each connection keeps at most one idle CLI process for two minutes. A follow-up can reuse it only for the same chat, session ID, working directory, executable and launch options. Changing the model, reasoning level or permissions starts a new process with the updated options. When a saved Claude session ID is available, the new process can resume the conversation.
 
+Shared chat requests carry a unique message ID. The worker checks the IDs returned by Claude Code so a background task or delayed result cannot finish another request. On older CLIs without IDs, an empty success is skipped while waiting for the actual reply. Failed requests are never automatically sent again.
+
 Stopping a request discards that chat's CLI process. AI follow-up suggestions run separately from the chat. Requests with write access use a separate short-lived Git worker to compare the worktree before and after the request with a temporary index and object store. The native comparison window supports **Keep**, **Keep All**, **Undo**, and **Redo**.
 
 ### Lifetime and recovery

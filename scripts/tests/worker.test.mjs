@@ -175,6 +175,43 @@ test('Tool progress stays separate from the live answer and restored chat in bot
     }
 });
 
+test('Background results never finish a different prompt on parallel pipes or a reused CLI', async t => {
+    const host = new Host(t);
+    host.configure({ taskResults: true });
+    const clients = await Promise.all([host.connect(), host.connect()]);
+    await Promise.all(clients.map(async (client, i) => {
+        const chat = await client.newChat();
+        const expected = [];
+        for (const prompt of ['first', 'second', 'third']) {
+            const message = i + ' ' + prompt;
+            const turn = await client.send(chat, message);
+            assert.equal(turn.status, 'completed', turn.error?.message);
+            expected.push('Reply to ' + message);
+            assert.equal(turn.items.at(-1).text, expected.at(-1));
+        }
+        assert.deepEqual((await client.read(chat)).turns.map(turn => turn.items.at(-1).text), expected);
+    }));
+    assert.equal(host.launches('chat'), 2);
+});
+
+test('An empty final result fails visibly without replay and discards the pooled CLI', async t => {
+    const host = new Host(t);
+    for (const shared of [true, false]) {
+        if (!shared) { host.kill(); host.start(false); }
+        host.configure({ onlyEmpty: true });
+        const client = await host.connect();
+        const chat = await client.newChat();
+        const count = host.launches('chat');
+        const turn = await client.send(chat, 'no reply');
+        assert.equal(turn.status, 'failed');
+        assert.ok(turn.error.message.trim());
+        assert.equal(host.launches('chat'), count + 1);
+        host.configure({});
+        assert.equal((await client.send(chat, 'next')).items.at(-1).text, 'Reply to next');
+        assert.equal(host.launches('chat'), count + 2);
+    }
+});
+
 test('A failing CLI reports its own message in both modes', async t => {
     const host = new Host(t);
     host.configure({ error: 'Error: OAuth token revoked. Run claude auth login' });
