@@ -97,6 +97,14 @@ function Test-Review([string]$directory, [string]$file, [string]$patch) {
     $store = $storeCtor.Invoke(@($settingsPath))
     $isEnabled = $storeType.GetMethod('IsEnabled', [Reflection.BindingFlags]'Static,NonPublic')
     $defaults = $store.GetSnapshotAsync().GetAwaiter().GetResult()
+    $enter = $storeType.GetMethod('GetComposerEnterBehavior', [Reflection.BindingFlags]'Static,NonPublic')
+    if ($enter.Invoke($null, (,$defaults)) -ne 'enter') { throw 'Enter should send by default' }
+    foreach ($value in 'ctrlEnter', 'cmdIfMultiline', 'enter') {
+        $store.SetAsync('composerEnterBehavior', [Newtonsoft.Json.Linq.JValue]::new($value)).GetAwaiter().GetResult() | Out-Null
+        $saved = $storeCtor.Invoke(@($settingsPath)).GetSnapshotAsync().GetAwaiter().GetResult()
+        $expected = if ($value -eq 'enter') { 'enter' } else { 'ctrlEnter' }
+        if ($enter.Invoke($null, (,$saved)) -ne $expected) { throw "Enter action lost after restart for $value" }
+    }
     if ($isEnabled.Invoke($null, @($defaults, 'diagnostic-settings'))) { throw 'Diagnostics must remain opt-in' }
     foreach ($key in 'follow-up-suggestions-settings', 'ai-follow-up-suggestions-settings', 'shared-worker-settings') {
         if (!$isEnabled.Invoke($null, @($defaults, $key))) { throw "$key must default to enabled" }

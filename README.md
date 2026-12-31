@@ -33,7 +33,9 @@ To stop the window from opening automatically when you load a solution, turn off
 
 ## Chat commands
 
-Type one command in the chat input and send it with the arrow button or your configured shortcut. If you use **Always Ctrl+Enter**, press **Ctrl+Enter**. Keep the command on one line. For example, type `/clear` on its own to start a fresh chat, even if a file is attached.
+In **Settings → General → Editor → Enter key**, choose **Send** (default) or **New line**. **Ctrl+Enter** sends in either mode and **Shift+Enter** inserts a line break. The previous multiline setting maps to **New line** to avoid accidental sends.
+
+Type one command in the chat input and send it with the arrow button or your configured shortcut. Keep the command on one line. For example, type `/clear` on its own to start a fresh chat, even if a file is attached.
 
 | Command | What it does |
 | --- | --- |
@@ -127,7 +129,7 @@ Signed-in instances coordinate their checks using a shared local timestamp and r
 | --- | --- |
 | Default model | Choose Sonnet, Opus, or Haiku. Fable appears when the signed-in Claude Code CLI lists it as available. You do not need to send a message first. You can also choose a model in the chat input area. |
 | Reasoning effort | The CLI reports which levels each model supports. Available levels can include Low, Medium, High, Very high, and Maximum. |
-| Send message | Choose Enter, Ctrl+Enter for multiple lines, or Always Ctrl+Enter. |
+| Enter key | Choose Send (default) or New line. Ctrl+Enter always sends. |
 | Follow-ups | **Queue** sends the next message after the current request finishes. **Stop and send** stops the running process, then starts the next request. |
 | Review changes | Show file changes from an editing request **In chat** or in a **Separate window** in Visual Studio. The separate comparison window is the default. |
 | File access | Choose Read only, Plan, or Read and edit. Read only is the default. |

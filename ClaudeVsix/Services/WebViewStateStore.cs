@@ -33,6 +33,10 @@ internal sealed class WebViewStateStore
         _mutexName = @"Local\ClaudeVsix.Settings." + BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(_stateFile.ToUpperInvariant()))).Replace("-", "");
     }
 
+    // The old multiline choice keeps its line break even in a one-line draft.
+    internal static string GetComposerEnterBehavior(JObject state) =>
+        (string?)state["composerEnterBehavior"] is "ctrlEnter" or "cmdIfMultiline" ? "ctrlEnter" : "enter";
+
     internal static bool IsEnabled(JObject state, string key) =>
         (bool?)state[key] ?? (key is "tooltip-settings" or "follow-up-suggestions-settings" or "ai-follow-up-suggestions-settings" or "shared-worker-settings");
 

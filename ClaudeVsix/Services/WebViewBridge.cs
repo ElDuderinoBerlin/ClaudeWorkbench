@@ -791,7 +791,7 @@ internal sealed class WebViewBridge : IDisposable
                 }
                 if (key == "followUpQueueMode") return SetChoiceAsync(key, args["value"], "queue", "steer", "interrupt");
                 if (key == "reviewDelivery") return SetChoiceAsync(key, args["value"], "inline", "detached");
-                if (key == "composerEnterBehavior") return SetChoiceAsync(key, args["value"], "enter", "cmdIfMultiline", "ctrlEnter");
+                if (key == "composerEnterBehavior") return SetChoiceAsync(key, args["value"], "enter", "ctrlEnter");
                 goto case "set-global-state";
             case "set-global-state":
                 if (key == WebViewStateStore.QueuedFollowUpsKey)
@@ -857,12 +857,7 @@ internal sealed class WebViewBridge : IDisposable
 
     private string ReviewDelivery => (string?)_state["reviewDelivery"] == "inline" ? "inline" : "detached";
 
-    private string ComposerBehavior => (string?)_state["composerEnterBehavior"] switch
-    {
-        "cmdIfMultiline" => "cmdIfMultiline",
-        "ctrlEnter" => "ctrlEnter",
-        _ => "enter"
-    };
+    private string ComposerBehavior => WebViewStateStore.GetComposerEnterBehavior(_state);
 
     private async Task<JToken> SetChoiceAsync(string key, JToken? value, params string[] choices)
     {
