@@ -111,6 +111,9 @@ public sealed partial class ChatControl : Grid, IDisposable
             if (_disposed || browser != _browser) return;
             _state = state;
             _failure.Visibility = Visibility.Collapsed;
+            // The browser and the worker with its chat list start independently. Neither has to wait for the other.
+            browser.DefaultBackgroundColor = VSColorTheme.GetThemedColor(EnvironmentColors.ToolWindowBackgroundColorKey);
+            var started = StartBrowserAsync(browser, data);
             if (_bridge == null)
             {
                 _bridge = new WebViewBridge(Post, _store, state);
@@ -132,10 +135,7 @@ public sealed partial class ChatControl : Grid, IDisposable
             var file = _id + ".html";
             File.WriteAllText(Path.Combine(shell, file), html);
             Task.Run(() => ShellFiles.Delete(shell, "*.html", ShellFiles.Abandoned)).FileAndForget("ClaudeVsix/ShellCleanup");
-            var environment = _environment ?? await CoreWebView2Environment.CreateAsync(userDataFolder: data);
-            if (_disposed || browser != _browser) return;
-            _environment = environment;
-            await browser.EnsureCoreWebView2Async(environment);
+            await started;
             if (_disposed || browser != _browser) return;
             _nativeHandle = browser.Handle;
             _dropTargets = new ClaudeBrowserDropTargets(_nativeHandle, CanAcceptNativeDrop, HandleNativeDrop, SetDropHint, browser);
@@ -182,6 +182,14 @@ public sealed partial class ChatControl : Grid, IDisposable
             browser.Visibility = Visibility.Collapsed;
             _failure.Visibility = Visibility.Visible;
         }
+    }
+
+    private async Task StartBrowserAsync(WebView2 browser, string data)
+    {
+        var environment = _environment ?? await CoreWebView2Environment.CreateAsync(userDataFolder: data);
+        if (_disposed || browser != _browser) return;
+        _environment = environment;
+        await browser.EnsureCoreWebView2Async(environment);
     }
 
     internal async Task AppendPromptAsync(string text, bool submit, CancellationToken cancellation)
@@ -252,7 +260,8 @@ public sealed partial class ChatControl : Grid, IDisposable
     {
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
         if (_disposed || _bridge == null || !await _bridge.RestoreLastChatAsync()) return;
-        if (!_disposed && _browser.CoreWebView2 is { } core) ReloadShell(core);
+        // Until the first page is requested, the initialization itself picks up the new route.
+        if (!_disposed && _browser.CoreWebView2 is { } core && IsShell(core.Source)) ReloadShell(core);
     }
 
     private void OnThemeChanged(ThemeChangedEventArgs args)
