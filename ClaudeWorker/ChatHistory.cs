@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -12,8 +13,13 @@ internal sealed class ChatHistory
     private readonly Action<string> _warn;
     private readonly ChatImages _images;
     private readonly Dictionary<string, (DateTime Written, long Length)> _seen = new(StringComparer.OrdinalIgnoreCase);
+    // Chats that this window has only listed so far, and whether they contain any turns.
+    private readonly Dictionary<string, bool> _listed = new();
 
     internal JObject Threads { get; } = new();
+
+    internal bool HasTurns(JObject thread) =>
+        _listed.TryGetValue((string?)thread["id"] ?? "", out var any) ? any : thread["turns"]?.HasValues == true;
 
     internal ChatHistory(string directory, ChatImages images, Func<string, bool> isRunningHere, Action<string> warn)
     {
@@ -66,9 +72,20 @@ internal sealed class ChatHistory
                 {
                     try
                     {
-                        if (!file.Exists || TryRead(file.FullName) is not { } stored) continue;
-                        stored["id"] ??= Path.GetFileNameWithoutExtension(file.Name);
-                        Merge(stored);
+                        if (!file.Exists) continue;
+                        var id = Path.GetFileNameWithoutExtension(file.Name);
+                        // Every window lists all chats, but opens only a few of them.
+                        if ((Threads[id] == null || _listed.ContainsKey(id)) && ReadHeader(file.FullName) is { } header)
+                        {
+                            Threads[id] = header.Thread;
+                            _listed[id] = header.HasTurns;
+                        }
+                        else if (TryRead(file.FullName) is { } stored)
+                        {
+                            stored["id"] ??= id;
+                            Merge(stored);
+                        }
+                        else continue;
                         Remember(file.FullName);
                     }
                     // Another program holds this file. The next request reads it again.
@@ -79,11 +96,69 @@ internal sealed class ChatHistory
         catch (TimeoutException) { }
     }
 
+    // Reads the turns of a chat that has only been listed so far.
+    internal JObject Load(JObject thread)
+    {
+        var id = (string)thread["id"]!;
+        if (!_listed.ContainsKey(id)) return thread;
+        Locked(() =>
+        {
+            var file = FileFor(id);
+            if (!File.Exists(file) || TryRead(file) is not { } stored)
+            {
+                Threads.Remove(id);
+                _listed.Remove(id);
+                throw new InvalidOperationException(ClaudeLanguage.T("sessionMissing"));
+            }
+            stored["id"] ??= id;
+            Merge(stored);
+            Remember(file);
+        });
+        return (JObject)Threads[id]!;
+    }
+
+    // Everything except the turns, which make up nearly the whole file. Returns null for unusual files.
+    private static (JObject Thread, bool HasTurns)? ReadHeader(string file)
+    {
+        try
+        {
+            var bytes = File.ReadAllBytes(file);
+            var reader = new Utf8JsonReader(bytes);
+            var thread = new JObject();
+            var hasTurns = false;
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return null;
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = reader.GetString()!;
+                reader.Read();
+                if (name == "turns")
+                {
+                    if (reader.TokenType != JsonTokenType.StartArray) return null;
+                    var turns = reader;
+                    hasTurns = turns.Read() && turns.TokenType != JsonTokenType.EndArray;
+                    reader.Skip();
+                    thread[name] = new JArray();
+                    continue;
+                }
+                var start = (int)reader.TokenStartIndex;
+                reader.Skip();
+                using var value = new JsonTextReader(new StringReader(System.Text.Encoding.UTF8.GetString(bytes, start, (int)reader.BytesConsumed - start)))
+                    { DateParseHandling = DateParseHandling.None };
+                thread[name] = JToken.ReadFrom(value);
+            }
+            // Reading past the end reports a file that was cut off or continues with other data.
+            if (reader.TokenType != JsonTokenType.EndObject || reader.Read()) return null;
+            thread["id"] ??= Path.GetFileNameWithoutExtension(file);
+            return (thread, hasTurns);
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or Newtonsoft.Json.JsonException or InvalidOperationException) { return null; }
+    }
+
     // A damaged file costs one chat at most. Set it aside so that it can still be repaired by hand.
     private JObject? TryRead(string file)
     {
         try { return Read(file); }
-        catch (JsonException)
+        catch (Newtonsoft.Json.JsonException)
         {
             var damaged = $"{file}.damaged-{DateTime.Now:yyyyMMdd-HHmmss-fff}";
             File.Move(file, damaged);
@@ -127,7 +202,7 @@ internal sealed class ChatHistory
     {
         var id = (string?)stored["id"];
         if (id == null) return;
-        if (Threads[id] is not JObject thread)
+        if (_listed.Remove(id) || Threads[id] is not JObject thread)
         {
             Turns(stored);
             Threads[id] = stored;

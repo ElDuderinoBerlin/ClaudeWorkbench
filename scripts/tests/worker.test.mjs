@@ -327,9 +327,48 @@ test('A damaged history file costs one chat and never the extension', async t =>
     assert.deepEqual((await client.request('history/list')).result.map(item => item.id), [good]);
     assert.equal(readdirSync(folder).filter(name => name.includes('.damaged-')).length, 2);
     // The window that still has the chat in memory restores it.
+    await client.read(good);
+    const listed = await host.connect();
+    assert.equal((await listed.request('history/list')).result.length, 1);
     writeFileSync(join(folder, good + '.json'), '{');
     await client.send(good, 'again');
     assert.deepEqual(texts(await (await host.connect()).read(good)), ['good', 'again']);
+    // A window that has only listed the chat reads the restored file.
+    assert.deepEqual(texts(await listed.read(good)), ['good', 'again']);
+    // Without a copy in memory, the chat leaves the list and the file is set aside.
+    const late = await host.connect();
+    assert.equal((await late.request('history/list')).result.length, 1);
+    writeFileSync(join(folder, good + '.json'), '{');
+    assert.ok((await late.request('thread/read', { threadId: good })).error);
+    assert.deepEqual((await late.request('history/list')).result, []);
+    assert.equal(readdirSync(folder).filter(name => name.includes('.damaged-')).length, 4);
+});
+
+test('A listed chat shows changes of another window before and after it is opened', async t => {
+    const host = new Host(t);
+    const first = await host.connect();
+    const chat = await first.newChat();
+    await first.send(chat, 'one');
+    const second = await host.connect();
+    const title = async () => (await second.request('history/list')).result.map(item => item.title);
+    assert.deepEqual(await title(), ['one']);
+    await first.request('thread/name/set', { threadId: chat, name: 'Named "later" 2024-01-01T00:00:00Z' });
+    assert.deepEqual(await title(), ['Named "later" 2024-01-01T00:00:00Z']);
+    await second.request('thread/name/set', { threadId: chat, name: 'By the second window' });
+    assert.deepEqual(texts(await first.read(chat)), ['one']);
+    await second.send(chat, 'two');
+    await first.send(chat, 'three');
+    assert.deepEqual(texts(await second.read(chat)), ['one', 'two', 'three']);
+    // An empty chat stays hidden, and an unusual but valid file is still listed.
+    const folder = join(host.data, 'threads');
+    const id = randomUUID();
+    writeFileSync(join(folder, id + '.json'), JSON.stringify({ id, cwd: host.workspace, workspace: host.workspace, preview: '', turns: [] }));
+    assert.equal((await second.request('history/list')).result.length, 1);
+    const stored = JSON.parse(readFileSync(join(folder, chat + '.json'), 'utf8'));
+    writeFileSync(join(folder, id + '.json'), '\ufeff' + JSON.stringify({ ...stored, id, name: 'Copy' }, null, 2));
+    const third = await host.connect();
+    assert.equal((await third.request('history/list')).result.length, 2);
+    assert.deepEqual(texts(await third.read(id)), ['one', 'two', 'three']);
 });
 
 test('Images are stored once outside the chat and return unchanged', async t => {

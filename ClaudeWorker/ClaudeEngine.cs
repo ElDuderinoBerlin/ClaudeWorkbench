@@ -62,12 +62,12 @@ internal sealed class ClaudeEngine
 
     private JObject Thread(string id)
     {
-        if (_threads[id] is JObject thread && ClaudeWorkspace.Matches(thread, _workspace)) return thread;
+        if (_threads[id] is JObject thread && ClaudeWorkspace.Matches(thread, _workspace)) return _history.Load(thread);
         throw new InvalidOperationException(ClaudeLanguage.T("sessionMissing"));
     }
 
     private IEnumerable<JObject> SavedThreads() => _threads.Properties().Select(item => (JObject)item.Value)
-        .Where(item => item["turns"]?.HasValues == true || !string.IsNullOrWhiteSpace((string?)item["name"]));
+        .Where(item => _history.HasTurns(item) || !string.IsNullOrWhiteSpace((string?)item["name"]));
 
     private IEnumerable<JObject> Threads(bool archived = false) => SavedThreads()
         .Where(item => ClaudeWorkspace.Matches(item, _workspace) && ((bool?)item["archived"] == true) == archived)
