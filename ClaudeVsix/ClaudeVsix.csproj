@@ -63,11 +63,12 @@
     <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\ClaudeWorker\ClaudeWorker.csproj&quot; -c $(Configuration) -o &quot;$(WorkerOutput)&quot; -p:RestoreLockedMode=true -p:NuGetAudit=false -p:BuildNumber=$(BuildNumber)" />
     <ItemGroup>
       <VSIXSourceItem Include="$(WorkerOutput)\Workbench.Resources.targets" TargetPath="claude-worker\Workbench.Resources.targets" />
+      <VSIXSourceItem Include="$(WorkerOutput)\Workbench.Tasks.dll" TargetPath="claude-worker\Workbench.Tasks.dll" />
       <VSIXSourceItem Include="$(WorkerOutput)\ClaudeWorker.exe" TargetPath="claude-worker\ClaudeWorker.exe" />
       <VSIXSourceItem Include="$(WorkerOutput)\DOTNET-LICENSE.txt" TargetPath="claude-worker\DOTNET-LICENSE.txt" />
       <VSIXSourceItem Include="$(WorkerOutput)\DOTNET-THIRD-PARTY-NOTICES.txt" TargetPath="claude-worker\DOTNET-THIRD-PARTY-NOTICES.txt" />
     </ItemGroup>
-    <Copy SourceFiles="$(WorkerOutput)\ClaudeWorker.exe;$(WorkerOutput)\Workbench.Resources.targets" DestinationFolder="$(OutputPath)claude-worker" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(WorkerOutput)\ClaudeWorker.exe;$(WorkerOutput)\Workbench.Resources.targets;$(WorkerOutput)\Workbench.Tasks.dll" DestinationFolder="$(OutputPath)claude-worker" SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="BuildVsixArtifacts" AfterTargets="Build" Condition="'$(MSBuildRuntimeType)' != 'Core'">
