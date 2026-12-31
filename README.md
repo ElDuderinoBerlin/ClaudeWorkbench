@@ -27,7 +27,7 @@ Claude Workbench checks your sign-in status with `claude auth status --json`. If
 
 Claude Workbench restores the last chat for the current solution or folder. When you switch solutions, the chat follows the new workspace. If its last chat is missing, the extension opens the most recent chat in that workspace. If the workspace has no history, it starts a new chat. Older chats are matched by working directory. Restoring a chat sends no request to Claude. Your next message uses the session's working directory and resumes the Claude Code session if a session ID is available.
 
-While Claude works, the chat shows the latest message. Expand the work section to review earlier progress updates. The chat history keeps the full final answer.
+While Claude works, the chat shows the latest message and an animated ring around the stop icon. The ring stays still if you prefer reduced motion. Expand the work section to review earlier progress updates. The chat history keeps the full final answer.
 
 To stop the window from opening automatically when you load a solution, turn off **General → Claude Code → Open Claude Workbench on startup**. Opening the window manually still restores your last chat.
 

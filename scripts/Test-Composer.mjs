@@ -5,6 +5,30 @@ import { runInNewContext } from 'node:vm';
 const assets = new URL('../ClaudeVsix/UI/Webview/webview/assets/', import.meta.url);
 const composer = readFileSync(new URL('composer-B3BCMq_W.js', assets), 'utf8');
 
+function checkLiveStatus() {
+    const source = file => readFileSync(new URL(file, assets), 'utf8');
+    const view = source('local-conversation-thread-WLjaXjZ7.js');
+    const manager = source('app-server-manager-signals-B8yJv95l.js');
+    const status = runInNewContext(manager.slice(manager.indexOf('function iw('), manager.indexOf('function ow(')) +
+        ';const se=aw, Zl=item=>!!item&&!item.completed;' +
+        view.slice(view.indexOf('function rD('), view.indexOf('function iD(')) + ';rD');
+    const update = { type: 'assistant-message', content: 'Checking tests', phase: 'commentary' };
+    assert.equal(status({ isTurnInProgress: true, assistantItem: update }).type, 'thinking');
+    assert.equal(status({ isTurnInProgress: false, assistantItem: update }).type, 'none');
+    assert.equal(status({ isTurnInProgress: true, hasBlockingRequest: true }).type, 'none');
+    assert.equal(status({ isTurnInProgress: true, assistantItem: { ...update, phase: 'final_answer' } }).type, 'none');
+
+    const group = runInNewContext(source('codex-workbench-progress.js').replace('export function ', 'function ') +
+        ';groupLiveProgress');
+    const earlier = Array.from({ length: 32 }, () => ({ kind: 'item', item: update }));
+    assert.equal(group(earlier, update, items => items.length), 32);
+    assert.ok(view.includes('groupLiveProgress(Ct,ve,jO)'));
+    assert.ok(composer.includes('"data-claude-running":a===Ho'));
+    assert.match(composer.slice(composer.indexOf('if(g===`stop`)'), composer.indexOf('if(g===`stop`)') + 700), /Icon:Ho,/);
+}
+
+checkLiveStatus();
+
 function checkLargePaste() {
     const window = {};
     let id = 0;

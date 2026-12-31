@@ -152,8 +152,8 @@ test('Tool progress stays separate from the live answer and restored chat in bot
         for (const { method, params } of client.notes) {
             if (params.turnId !== turn.id) continue;
             if (method === 'item/started') {
-                // The webview folds earlier steps only when the current message has this phase.
-                assert.equal(params.item.phase, 'final_answer');
+                // An early final_answer hides the working indicator while tools still run.
+                assert.equal(params.item.phase, 'commentary');
                 assert.equal(finished.length, live.size);
                 live.set(params.item.id, params.item.text);
             }

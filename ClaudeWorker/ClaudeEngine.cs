@@ -309,7 +309,7 @@ internal sealed class ClaudeEngine
         var turnId = (string)turn["id"]!;
         static JObject NewMessage() => new()
         {
-            ["id"] = Id(), ["type"] = "agentMessage", ["phase"] = "final_answer", ["text"] = ""
+            ["id"] = Id(), ["type"] = "agentMessage", ["phase"] = "commentary", ["text"] = ""
         };
         var assistant = NewMessage();
         var streamed = new StringBuilder();
@@ -330,11 +330,9 @@ internal sealed class ClaudeEngine
 
         void StreamText(string text, bool startsMessage)
         {
-            // The latest message occupies the answer slot until another message follows.
-            // Earlier steps belong in the webview's collapsible work section, never in history.
+            // Mark only the CLI result as final. Earlier text can precede a long tool run.
             if (startsMessage && streamed.Length > 0)
             {
-                assistant["phase"] = "commentary";
                 assistant["text"] = streamed.ToString();
                 SendItem("item/completed");
                 streamed.Clear();
@@ -396,6 +394,7 @@ internal sealed class ClaudeEngine
                 _running.Remove(id);
                 _active.Remove(id);
                 cancel.Dispose();
+                assistant["phase"] = "final_answer";
                 ((JArray)turn["items"]!).Add(assistant);
                 turn.Remove("owner");
                 // Store first. Another window may read the chat as soon as the turn is reported.

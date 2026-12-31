@@ -45,6 +45,8 @@ module to derive editable follow-up drafts from completed local turns and
 request an optional AI-generated alternative from the host. The
 WebView compatibility tests cover the suggestion selection and Tab acceptance.
 
+The local conversation view uses `codex-workbench-progress.js` to fold earlier steps while the worker streams progress. The stop button exposes its running state to the host stylesheet.
+
 The original Codex Workbench project uses `scripts/Sync-CyberVinciCodexWebview.ps1` to refresh its copy from
 the local CyberVinci source.
 

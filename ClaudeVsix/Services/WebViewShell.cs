@@ -20,8 +20,28 @@ internal static class WebViewShell
 
     // The bundled composer hides its horizontal scrollbar. Wrap the attachments
     // and limit the height of the list so the input remains accessible.
-    private const string ComposerAttachmentStyles = """
+    private const string ComposerStyles = """
         <style>
+        #root button[data-claude-running] {
+            position: relative;
+        }
+        #root button[data-claude-running]::after {
+            content: "";
+            position: absolute;
+            inset: 1px;
+            border: 2px solid transparent;
+            border-top-color: #d97757;
+            border-right-color: #d97757;
+            border-radius: 50%;
+            pointer-events: none;
+            animation: claude-working 1s linear infinite;
+        }
+        @keyframes claude-working {
+            to { transform: rotate(360deg); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #root button[data-claude-running]::after { animation: none; }
+        }
         #root [data-composer-attachments-row] {
             overflow-x: hidden;
             overflow-y: auto;
@@ -221,7 +241,7 @@ internal static class WebViewShell
             + "inset:0;display:grid;place-items:center;z-index:2147483647;border:2px solid var(--vscode-focusBorder);"
             + "color:var(--vscode-foreground);background:color-mix(in srgb,var(--vscode-sideBar-background) 85%,transparent);}</style>\n"
             + "<style id=\"codex-vs-theme-palette\">" + theme.ToCss() + "</style>\n"
-            + ComposerAttachmentStyles + "\n"
+            + ComposerStyles + "\n"
             + ThemeAdapter + "\n"
             + WebView2TransportAdapter + "\n"
             + "<script>" + shim + "</script>\n"
