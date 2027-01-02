@@ -18,29 +18,29 @@ internal static class WebViewShell
         "\\b(src|href)=([\"'])\\./([^\"']+)\\2",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    // The bundled composer hides its horizontal scrollbar. Wrap the attachments
-    // and limit the height of the list so the input remains accessible.
+    // Keep the activity ring outside the stop button and the attachment list scrollable.
     private const string ComposerStyles = """
         <style>
-        #root button[data-claude-running] {
+        #root button[data-workbench-running] {
             position: relative;
         }
-        #root button[data-claude-running]::after {
+        #root button[data-workbench-running]::after {
             content: "";
             position: absolute;
-            inset: 1px;
-            border: 2px solid transparent;
-            border-top-color: #d97757;
-            border-right-color: #d97757;
+            inset: -2.5px;
+            border: 1px solid #b4bbc5;
             border-radius: 50%;
             pointer-events: none;
-            animation: claude-working 1s steps(12, end) infinite;
+            opacity: 0.34;
         }
-        @keyframes claude-working {
-            to { transform: rotate(360deg); }
+        @media (prefers-reduced-motion: no-preference) {
+            #root button[data-workbench-running]::after {
+                animation: workbench-stop-pulse 3s ease-in-out infinite;
+            }
         }
-        @media (prefers-reduced-motion: reduce) {
-            #root button[data-claude-running]::after { animation: none; }
+        @keyframes workbench-stop-pulse {
+            0%, 100% { opacity: 0.08; }
+            50% { opacity: 0.58; }
         }
         /* Keep progress legible without repainting at the monitor refresh rate. */
         #root .loading-shimmer-pure-text, #root .loading-shimmer {

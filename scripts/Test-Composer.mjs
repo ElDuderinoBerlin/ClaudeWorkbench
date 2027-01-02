@@ -7,9 +7,12 @@ const composer = readFileSync(new URL('composer-B3BCMq_W.js', assets), 'utf8');
 
 function checkLiveStatus() {
     const shell = readFileSync(new URL('../ClaudeVsix/Services/WebViewShell.cs', import.meta.url), 'utf8');
-    assert.ok(shell.includes('claude-working 1s steps(12, end) infinite'));
+    const ring = shell.match(/button\[data-workbench-running\]::after\s*\{([^}]+)\}/)[1];
+    assert.match(ring, /pointer-events: none/);
+    assert.match(ring, /inset: -[\d.]+px/);
+    assert.match(shell, /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*#root button\[data-workbench-running\]::after\s*\{\s*animation: workbench-stop-pulse 3s ease-in-out infinite;/);
+    assert.match(shell, /@keyframes workbench-stop-pulse\s*\{\s*0%, 100% \{ opacity: 0.08; \}\s*50% \{ opacity: 0.58; \}\s*\}/);
     assert.ok(shell.includes('animation-timing-function: steps(24, end)'));
-    assert.ok(shell.includes('prefers-reduced-motion: reduce'));
     const source = file => readFileSync(new URL(file, assets), 'utf8');
     const view = source('local-conversation-thread-WLjaXjZ7.js');
     const manager = source('app-server-manager-signals-B8yJv95l.js');
@@ -27,7 +30,7 @@ function checkLiveStatus() {
     const earlier = Array.from({ length: 32 }, () => ({ kind: 'item', item: update }));
     assert.equal(group(earlier, update, items => items.length), 32);
     assert.ok(view.includes('groupLiveProgress(Ct,ve,jO)'));
-    assert.ok(composer.includes('"data-claude-running":a===Ho'));
+    assert.ok(composer.includes('"data-workbench-running":a===Ho?"true":void 0'));
     assert.match(composer.slice(composer.indexOf('if(g===`stop`)'), composer.indexOf('if(g===`stop`)') + 700), /Icon:Ho,/);
 }
 
